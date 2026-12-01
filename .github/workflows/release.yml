@@ -1,0 +1,126 @@
+name: Release
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check crate version and release notes
+        run: |
+          python3 - <<'PY'
+          import os, re, tomllib
+          from pathlib import Path
+          version = tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
+          tag = os.environ["GITHUB_REF_NAME"]
+          if not re.fullmatch("v" + re.escape(version) + r"(?:-rc\.[1-9][0-9]*)?", tag):
+              raise SystemExit("Tag does not match the Cargo.toml version.")
+          if f"## {tag[1:]}\n" not in Path("CHANGELOG.md").read_text():
+              raise SystemExit("Release notes are missing.")
+          PY
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          - { os: macos-15-intel, target: x86_64-apple-darwin }
+          - { os: macos-15, target: aarch64-apple-darwin }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    env:
+      TARGET: ${{ matrix.target }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --target "$TARGET"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          key: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y musl-tools
+          echo "CC_${TARGET//-/_}=musl-gcc" >> "$GITHUB_ENV"
+      - run: cargo +stable build --release --features pdf --locked --target "$TARGET"
+      - name: Package and smoke-test the executable
+        run: |
+          name="chatgpt2typst-${GITHUB_REF_NAME#v}-$TARGET"
+          mkdir -p dist archive
+          exe=chatgpt2typst
+          if [[ "$RUNNER_OS" == Windows ]]; then exe+=.exe; fi
+          cp "target/$TARGET/release/$exe" README.md LICENSE archive/
+          "archive/$exe" --help
+          "archive/$exe" tests/fixtures/synthetic/input/conversation.json -o output --captured-at 2026-12-01 --compile-pdf verification.pdf
+          diff -qr tests/fixtures/synthetic/expected output
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            (cd archive && python -m zipfile -c "../dist/$name.zip" "$exe" README.md LICENSE)
+          else
+            tar -C archive -czf "dist/$name.tar.gz" "$exe" README.md LICENSE
+          fi
+      - name: Hash the archive on its build runner
+        shell: python
+        run: |
+          import hashlib
+          from pathlib import Path
+          archive, = Path("dist").iterdir()
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          Path(str(archive) + ".sha256").write_bytes(f"{digest}  {archive.name}\n".encode("ascii"))
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  provenance:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
+
+  publish:
+    needs: provenance
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the five archives and their SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          archives=(dist/*.tar.gz dist/*.zip)
+          [[ ${#archives[@]} == 5 ]]
+          (cd dist && sort -k2 -- *.sha256 > SHA256SUMS && sha256sum -c SHA256SUMS)
+          version=${GITHUB_REF_NAME#v}
+          awk -v header="## $version" '$0 == header {found=1; next} /^## / && found {exit} found' CHANGELOG.md > notes.md
+          prerelease=()
+          if [[ "$version" == *-rc.* ]]; then prerelease+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md "${prerelease[@]}" "${archives[@]}" dist/SHA256SUMS

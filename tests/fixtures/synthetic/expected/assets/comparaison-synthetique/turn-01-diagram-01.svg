@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100">
+
+      <rect x="10" y="15" width="100" height="30" fill="#1e293b"
+        fill-opacity="0.12" stroke-opacity=".7" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="60" y="33" text-anchor="middle" font-size="10" font-weight="600">Métamodèle TRLC</text>
+      <path d="M60 45 v15" stroke="#1e293b"/>
+
+      <rect x="10" y="60" width="100" height="30" fill="#1e293b"
+        fill-opacity="0.06" stroke-opacity=".7" stroke-width="1.2" stroke-dasharray="4 3"/>
+      <text x="60" y="78" text-anchor="middle" font-size="10" font-weight="600">LOBSTER</text>
+      <circle cx="130" cy="70" r="3"/>
+
+  </svg>

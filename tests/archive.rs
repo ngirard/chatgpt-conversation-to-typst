@@ -1,0 +1,259 @@
+use chatgpt_conversation_to_typst::{Options, convert, expand_dil};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
+use tempfile::tempdir;
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+fn files(root: &Path, path: &Path, entries: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    for item in fs::read_dir(path).unwrap() {
+        let p = item.unwrap().path();
+        if p.is_dir() {
+            files(root, &p, entries)
+        } else {
+            entries.insert(
+                p.strip_prefix(root).unwrap().to_owned(),
+                fs::read(p).unwrap(),
+            );
+        }
+    }
+}
+fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut map = BTreeMap::new();
+    files(root, root, &mut map);
+    map
+}
+fn golden(name: &str, document: &str) -> String {
+    let f = fixture(name);
+    let src = fs::read_dir(f.join("input"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let options: Value =
+        serde_json::from_slice(&fs::read(f.join("arguments.json")).unwrap()).unwrap();
+    let dir = tempdir().unwrap();
+    let target = dir.path().join(document);
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_chatgpt2typst"));
+    cmd.arg(src).arg("-o").arg(&target);
+    for (k, v) in options.as_object().unwrap() {
+        cmd.arg(format!("--{}", k.replace('_', "-")))
+            .arg(v.as_str().unwrap());
+    }
+    let result = cmd.output().unwrap();
+    assert!(
+        result.status.success(),
+        "{}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let expected = tree(&f.join("expected"));
+    let actual = tree(dir.path());
+    assert_eq!(
+        expected.keys().collect::<Vec<_>>(),
+        actual.keys().collect::<Vec<_>>()
+    );
+    for (key, bytes) in expected {
+        assert!(actual[&key] == bytes, "Bytes differ in {}", key.display())
+    }
+    fs::read_to_string(target).unwrap()
+}
+fn sample() -> Value {
+    serde_json::from_slice(&fs::read(fixture("synthetic").join("input/conversation.json")).unwrap())
+        .unwrap()
+}
+fn run(value: &Value, id: Option<&str>) -> anyhow::Result<String> {
+    let dir = tempdir()?;
+    let source = dir.path().join("export.json");
+    fs::write(&source, serde_json::to_vec(value)?)?;
+    let sum = convert(
+        &source,
+        &dir.path().join("out.typ"),
+        &Options {
+            conversation_id: id.map(String::from),
+            ..Default::default()
+        },
+    )?;
+    Ok(fs::read_to_string(sum.output)?)
+}
+#[test]
+fn regenerates_frozen_archive() {
+    golden("synthetic", "comparaison-synthetique.typ");
+}
+#[test]
+fn active_branch_rich_content() {
+    let s = run(&sample(), None).unwrap();
+    for absent in [
+        "COPIE_CACHÉE",
+        "BRANCHE_INACTIVE",
+        "APPEL_OUTIL",
+        "RÉSULTAT_OUTIL",
+        "PRÉAMBULE",
+        "INTERNE",
+        "utm_source",
+    ] {
+        assert!(!s.contains(absent))
+    }
+    for visible in [
+        "#agent-activity(",
+        "#source-pill(",
+        "#badge-cell(",
+        "#callout-quote[",
+        "Documentation TRLC",
+        "Métamodèle TRLC",
+        "turn-count: 3",
+    ] {
+        assert!(s.contains(visible))
+    }
+}
+#[test]
+fn rich_singlefile_excludes_sidebar() {
+    let s = golden("singlefile", "spec-synthesis.typ");
+    for absent in [
+        "CONFIDENTIAL_SIDEBAR_TITLE",
+        "private-sidebar-chat",
+        "utm_source",
+    ] {
+        assert!(!s.contains(absent))
+    }
+    for visible in [
+        "#metric-bar(",
+        "#spec-field(",
+        "#color-legend(",
+        "Level 1 — Intent — Stakeholders and goals",
+        "#badge-cell(",
+        "#source-pill(",
+        "id: checkout.efficiency",
+    ] {
+        assert!(s.contains(visible))
+    }
+}
+#[test]
+fn selection_and_invalid_branch() {
+    let mut v = sample();
+    let mut other = v.clone();
+    other["id"] = json!("autre");
+    let both = json!([v, other]);
+    assert!(
+        run(&both, None)
+            .unwrap_err()
+            .to_string()
+            .contains("--conversation-id")
+    );
+    assert!(
+        run(&both, Some("absent"))
+            .unwrap_err()
+            .to_string()
+            .contains("--conversation-id")
+    );
+    assert!(
+        run(&both, Some("autre"))
+            .unwrap()
+            .contains("conversation-id: \"autre\"")
+    );
+    for (parent, msg) in [("hidden", "cyclique"), ("absent", "parent absent")] {
+        v["mapping"]["root"]["parent"] = json!(parent);
+        assert!(run(&v, None).unwrap_err().to_string().contains(msg))
+    }
+}
+#[test]
+fn rejects_expressions_and_missing_citations() {
+    for s in [
+        "{__import__(\"os\")}",
+        "{x.__class__}",
+        "{[1]*1000000000}",
+        "{#each [1] as i}sans fin",
+        "{#if true}sans fin",
+        "{1e1000}",
+    ] {
+        assert!(expand_dil(s).is_err(), "{s}")
+    }
+    let mut v = sample();
+    v["mapping"]["tool"]["message"]["metadata"] = json!({});
+    assert!(
+        run(&v, None)
+            .unwrap_err()
+            .to_string()
+            .contains("Source ChatGPT non résolue")
+    )
+}
+#[test]
+fn archived_diagrams_and_extracted_labels() {
+    let f = fixture("synthetic").join("expected");
+    let document = fs::read_to_string(f.join("comparaison-synthetique.typ")).unwrap();
+    let mut count = 0;
+    for file in fs::read_dir(f.join("assets/comparaison-synthetique")).unwrap() {
+        let file = file.unwrap();
+        let svg = fs::read_to_string(file.path()).unwrap();
+        let tree = roxmltree::Document::parse(&svg).unwrap();
+        for text in tree
+            .descendants()
+            .filter(|n| n.has_tag_name(("http://www.w3.org/2000/svg", "text")))
+        {
+            let s = text
+                .descendants()
+                .filter(|n| n.is_text())
+                .filter_map(|n| n.text())
+                .collect::<String>();
+            assert!(document.contains(&s.split_whitespace().collect::<Vec<_>>().join(" ")))
+        }
+        count += 1
+    }
+    assert_eq!(count, 5);
+}
+#[cfg(feature = "pdf")]
+#[test]
+fn compiles_without_warnings() {
+    for (name, input) in [
+        ("synthetic", "conversation.json"),
+        ("singlefile", "sample.html"),
+    ] {
+        let dir = tempdir().unwrap();
+        let pdf = dir.path().join("out.pdf");
+        convert(
+            &fixture(name).join("input").join(input),
+            &dir.path().join("out.typ"),
+            &Options {
+                compile_pdf: Some(pdf.clone()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(fs::read(pdf).unwrap().starts_with(b"%PDF-"))
+    }
+}
+
+#[test]
+fn bounds_template_work_and_nesting() {
+    let list = vec!["1"; 1001].join(",");
+    let loops = format!("{{#each [{list}] as x}}{{x}}{{/each}}");
+    let nested = format!("{{{}1{}}}", "(".repeat(65), ")".repeat(65));
+    let blocks = format!("{}x{}", "{#if true}".repeat(33), "{/if}".repeat(33));
+    for source in [loops, nested, blocks, "é".repeat(2_000_001)] {
+        assert!(expand_dil(&source).is_err());
+    }
+}
+
+#[cfg(not(feature = "pdf"))]
+#[test]
+fn explains_how_to_enable_pdf() {
+    let dir = tempdir().unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_chatgpt2typst"))
+        .arg(fixture("singlefile").join("input/sample.html"))
+        .arg("-o")
+        .arg(dir.path())
+        .arg("--compile-pdf")
+        .arg(dir.path().join("archive.pdf"))
+        .output()
+        .unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("fonctionnalité Cargo pdf"));
+}

@@ -1,0 +1,276 @@
+{
+  "id": "conversation-test",
+  "title": "Comparaison synthétique",
+  "create_time": 1795982914,
+  "update_time": 1795982915,
+  "current_node": "final3",
+  "mapping": {
+    "root": {
+      "id": "root",
+      "parent": null,
+      "message": null
+    },
+    "user": {
+      "id": "user",
+      "parent": "root",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "> Ancienne question citée.\n\nQuelle approche retenir ?"
+          ]
+        },
+        "metadata": {}
+      }
+    },
+    "call": {
+      "id": "call",
+      "parent": "user",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "web.run",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "APPEL_OUTIL"
+          ]
+        },
+        "metadata": {}
+      }
+    },
+    "tool": {
+      "id": "tool",
+      "parent": "call",
+      "message": {
+        "author": {
+          "role": "tool"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "RÉSULTAT_OUTIL"
+          ]
+        },
+        "metadata": {
+          "search_result_groups": [
+            {
+              "domain": "example.org",
+              "entries": [
+                {
+                  "ref_id": {
+                    "turn_index": 42,
+                    "ref_type": "search",
+                    "ref_index": 0
+                  },
+                  "title": "Source 0",
+                  "url": "https://example.org/source0?utm_source=chatgpt.com&id=0",
+                  "attribution": "Exemple"
+                },
+                {
+                  "ref_id": {
+                    "turn_index": 42,
+                    "ref_type": "search",
+                    "ref_index": 1
+                  },
+                  "title": "Source 1",
+                  "url": "https://example.org/source1?utm_source=chatgpt.com&id=1",
+                  "attribution": "Exemple"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "preamble": {
+      "id": "preamble",
+      "parent": "tool",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "PRÉAMBULE"
+          ]
+        },
+        "metadata": {
+          "is_thinking_preamble_message": true
+        }
+      }
+    },
+    "thought": {
+      "id": "thought",
+      "parent": "preamble",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "thoughts",
+          "content": "INTERNE"
+        },
+        "metadata": {}
+      }
+    },
+    "recap": {
+      "id": "recap",
+      "parent": "thought",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "reasoning_recap",
+          "content": "Worked for 1m 10s"
+        },
+        "metadata": {}
+      }
+    },
+    "final": {
+      "id": "final",
+      "parent": "recap",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "\n## Une réponse complète\n\nAvant <Entity value=\"BMW\" category=\"company\"/> après. **Important**, *nuancé*.\nVoir <Cite refs={[\"turn42search0\",\"turn42search1\"]}/>.\n\n<card>\n  <title>Carte de comparaison</title>\n  <badge color=\"success\">Candidat prioritaire</badge>\n  <table>\n    <table-row><table-cell>Approche</table-cell><table-cell>État</table-cell></table-row>\n    {#each [{n:\"TRLC\",v:[2],u:\"https://example.org/trlc?utm_source=chatgpt.com\"}] as item,i}\n      <table-row>\n        <table-cell><Link url={item.u}>Documentation {item.n}</Link></table-cell>\n        {#each item.v as v}\n          <table-cell><box height=\"24px\" background={v===2?\"#37866a\":\"#eeeeee\"}>\n            <text color=\"#ffffff\">{#if v===2}Oui{:else}Non{/if}</text>\n          </box></table-cell>\n        {/each}\n      </table-row>\n    {/each}\n  </table>\n</card>\n<box border>\n  <svg viewBox=\"0 0 200 100\">\n    {#each [{x:10,y:15,w:100,t:\"Métamodèle TRLC\"},{x:10,y:60,w:100,t:\"LOBSTER\"}] as n,i}\n      <rect x={n.x} y={n.y} width={n.w} height=\"30\" fill=\"currentColor\"\n        fillOpacity={i===0?0.12:0.06} strokeOpacity=\".7\" strokeWidth=\"1.2\" strokeDasharray=\"4 3\"/>\n      <text x={n.x+n.w/2} y={n.y+18} textAnchor=\"middle\" fontSize=\"10\" fontWeight=\"600\">{n.t}</text>\n      {#if i===0}<path d={`M60 ${n.y+30} v15`} stroke=\"currentColor\"/>{:else}<circle cx=\"130\" cy=\"70\" r=\"3\"/>{/if}\n    {/each}\n  </svg>\n  <caption>Schéma autonome.</caption>\n</box>\n\n- Élément préservé\n- Second élément\n\n| Terme | Sens |\n|---|---|\n| TRLC | Typage |\n\n> Une réserve importante.\n\n```text\n{#each ceci reste du code} <Link url={inconnu}>brut</Link>\n```\n"
+          ]
+        },
+        "metadata": {}
+      }
+    },
+    "hidden": {
+      "id": "hidden",
+      "parent": "final",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "COPIE_CACHÉE"
+          ]
+        },
+        "metadata": {
+          "is_visually_hidden_from_conversation": true
+        }
+      }
+    },
+    "other": {
+      "id": "other",
+      "parent": "root",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "BRANCHE_INACTIVE"
+          ]
+        },
+        "metadata": {}
+      }
+    },
+    "user2": {
+      "id": "user2",
+      "parent": "hidden",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Comment lire les 2 schémas de la série 2 ?"
+          ]
+        },
+        "metadata": {}
+      }
+    },
+    "final2": {
+      "id": "final2",
+      "parent": "user2",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "## Série 2\n\n<box border><svg viewBox=\"0 0 120 40\"><text x=\"10\" y=\"20\">Série 2 · repère 1</text></svg><caption>Repère 1</caption></box>\n<box border><svg viewBox=\"0 0 120 40\"><text x=\"10\" y=\"20\">Série 2 · repère 2</text></svg><caption>Repère 2</caption></box>"
+          ]
+        },
+        "metadata": {}
+      }
+    },
+    "user3": {
+      "id": "user3",
+      "parent": "final2",
+      "message": {
+        "author": {
+          "role": "user"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "Comment lire les 2 schémas de la série 3 ?"
+          ]
+        },
+        "metadata": {}
+      }
+    },
+    "final3": {
+      "id": "final3",
+      "parent": "user3",
+      "message": {
+        "author": {
+          "role": "assistant"
+        },
+        "recipient": "all",
+        "create_time": 1795982914,
+        "content": {
+          "content_type": "text",
+          "parts": [
+            "## Série 3\n\n<box border><svg viewBox=\"0 0 120 40\"><text x=\"10\" y=\"20\">Série 3 · repère 1</text></svg><caption>Repère 1</caption></box>\n<box border><svg viewBox=\"0 0 120 40\"><text x=\"10\" y=\"20\">Série 3 · repère 2</text></svg><caption>Repère 2</caption></box>"
+          ]
+        },
+        "metadata": {}
+      }
+    }
+  }
+}

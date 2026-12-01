@@ -1,0 +1,89 @@
+"""Compare the CLI summaries, output paths and every byte produced by both converters."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+REFERENCE = ROOT / "reference/python/chatgpt_conversation_to_typst.py"
+FIXTURES = ROOT / "tests/fixtures"
+sys.path.insert(0, str(ROOT / "reference/python/tests"))
+from test_chatgpt_conversation_to_typst import SAMPLE_SINGLEFILE_HTML, sample_conversation
+
+
+def tree(root):
+    return {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+def compare(binary, source, output, options, case):
+    with tempfile.TemporaryDirectory() as temp:
+        results = []
+        for name, tool in [("python", [sys.executable, REFERENCE]), ("rust", [binary])]:
+            cwd = Path(temp) / name
+            cwd.mkdir()
+            result = subprocess.run([*tool, source, "-o", output, *options], cwd=cwd,
+                                    capture_output=True, check=True)
+            results.append((result.stdout, tree(cwd)))
+        (summary, expected), (actual_summary, actual) = results
+        assert summary == actual_summary, f"{case} : summary differs"
+        assert expected.keys() == actual.keys(), f"{case} : file tree differs"
+        for path, data in expected.items():
+            assert data == actual[path], f"{case} : bytes differ in {path}"
+        print(f"{case} — {len(actual)} identical files")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    binary = parser.parse_args().binary.resolve(strict=True)
+    date = ["--captured-at", "2026-12-01"]
+    for folder in sorted(FIXTURES.glob("*/input")):
+        options = json.loads((folder.parent / "arguments.json").read_text())
+        args = [v for k, value in options.items() for v in ("--" + k.replace("_", "-"), value)]
+        for source in sorted(folder.iterdir()):
+            if source.suffix.lower() in {".json", ".html"}:
+                compare(binary, source, "sortie", args, folder.parent.name + "/" + source.name)
+
+    with tempfile.TemporaryDirectory() as temp:
+        source = Path(temp) / "export.json"
+        def case(name, answer=None, prompt=None, title=None, time=None, args=()):
+            value = sample_conversation()
+            if answer is not None:
+                value["mapping"]["final"]["message"]["content"]["parts"] = [answer]
+                value["mapping"]["final"]["message"]["metadata"]["fallbackMarkdown"] = "IGNORER"
+            if prompt is not None:
+                value["mapping"]["user"]["message"]["content"]["parts"] = [prompt]
+            if title is not None:
+                value["title"] = title
+            if time is not None:
+                value["create_time"] = time
+                value["mapping"]["user"]["message"]["create_time"] = -0.75
+            source.write_text(json.dumps([value], ensure_ascii=False), encoding="utf-8")
+            compare(binary, source, "sortie", [*date, *args], name)
+
+        case("Python synthetic JSON sample", args=["--keep-utm", "--conversation-id", "conversation-test"])
+        case("Object key order", "{#each [{z:1,a:{k:2,b:3},m:[2,1]}] as item}{item}{/each}")
+        case("Numbers and timestamps", "{#each [{x:7,w:300}] as n}{n.x+n.w/2} {157.0} {1/100000} {1/3} {9007199254740993-9007199254740992} {123456789012345678901234567890} {[-2.0,1.5]}{/each}", time=1795982914.9999998)
+        case("Unicode normalization and heading truncation", prompt="> Cité\n\n" + "é😀e\u0301漢 " * 33,
+             title="Été ﬃ ﬁ Ａ 東京 ß — " + "x" * 75)
+        case("Unicode word boundaries and captures", "## Titre\n\nUn lien <Link url=\"https://example.org/\">é</Link>.\n\n"
+             "<svg viewBox=\"0 0 50 50\"><text x=\"3\" y=\"4\">currentColorant currentColor e\u0301currentColor ²currentColor</text></svg>\n\n"
+             "{#each [{nom_à:1}] as v}{v.nom_à}{/each}")
+        case("HTML entities", "A &amp;amp; B &notit; &CounterClockwiseContourIntegral; &copy &#x80; &inconnu;")
+        url = "https://example.org:443/%7eX?b=a+b&UtM_Foo=x&re=%2F&re=%2a&bare&tilde=~#frag"
+        for keep in (False, True):
+            case(f"URL encoding, keep_utm={keep}", f"[Étiquette]({url})", args=["--keep-utm"] if keep else [])
+        case("Typst escaping and XML serialization", '<box border><svg viewBox="0 0 22 22">'
+             "<text y='12' x='1' fontWeight=\"600\" fill=\"currentColor\">A &amp; B</text></svg></box>",
+             prompt='= # $ [ ] \\\\ @ _ ~ < >', title='Titre "cité"\nligne 2')
+        html = Path(temp) / "sample.html"
+        html.write_text(SAMPLE_SINGLEFILE_HTML.replace("</td>", "").replace("</tr>", ""), encoding="utf-8")
+        compare(binary, html, "archive.typ", date, "Omitted table end tags")
+        html.write_text(SAMPLE_SINGLEFILE_HTML, encoding="utf-8")
+        compare(binary, html, "archive.typ", date, "Python SingleFile sample")
+
+
+if __name__ == "__main__":
+    main()
