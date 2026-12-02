@@ -3,12 +3,16 @@ use anyhow::{Context, Result};
 use std::cmp::Ordering;
 type Label = (f64, f64, String);
 
-pub fn normalize(svg: &str) -> Result<(String, Vec<String>)> {
+pub fn normalize_with(
+    svg: &str,
+    current_color: &str,
+    font_family: &str,
+) -> Result<(String, Vec<String>)> {
     let mut xml = re!("currentColor")
         .replace_all(svg, |c: &regex::Captures| {
             let m = c.get(0).unwrap();
             if word_start(svg, m.start()) && word_end(svg, m.end()) {
-                "#1e293b"
+                current_color
             } else {
                 "currentColor"
             }
@@ -42,11 +46,13 @@ pub fn normalize(svg: &str) -> Result<(String, Vec<String>)> {
         .map(str::trim_end)
         .collect::<Vec<_>>()
         .join("\n");
+    let family = font_family
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
     xml = re!(r#"font-family="[^"]*""#)
-        .replace_all(
-            &xml,
-            "font-family=\"Liberation Sans, DejaVu Sans, Libertinus Serif, sans-serif\"",
-        )
+        .replace_all(&xml, format!("font-family=\"{family}\""))
         .into_owned();
     let doc = roxmltree::Document::parse(&xml).context("Schéma SVG invalide")?;
     let mut rects = Vec::new();

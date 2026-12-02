@@ -64,6 +64,26 @@ def main():
             compare(binary, source, "sortie", [*date, *args], name)
 
         case("Python synthetic JSON sample", args=["--keep-utm", "--conversation-id", "conversation-test"])
+        design = Path(temp) / "preferences.json"
+        design.write_text(json.dumps({
+            "paper": "a5", "style": "lecture",
+            "overrides": {"body": "12pt", "density": 1.05,
+                          "fonts": {"heading": "Libertinus Serif"},
+                          "palette": {"accent": "#264C40"},
+                          "page": {"margin": {"x": "15mm"}},
+                          "media": {"image-width": "90%", "diagram-width": "95%",
+                                    "svg-current-color": "#202020",
+                                    "svg-font-family": "DejaVu Sans"}},
+        }), encoding="utf-8")
+        case("Design file and CLI identifier priority", args=[
+            "--design", str(design), "--paper", "a6", "--style", "monochrome",
+        ])
+        custom = Path(temp) / "custom-paper.json"
+        custom.write_text(json.dumps({
+            "paper": {"width": "120mm", "height": "170mm", "margin": "12mm"},
+            "style": "archive", "overrides": {"palette": {"accent": "#315B70"}},
+        }), encoding="utf-8")
+        case("Custom paper dictionary", args=["--design", str(custom)])
         case("Object key order", "{#each [{z:1,a:{k:2,b:3},m:[2,1]}] as item}{item}{/each}")
         case("Numbers and timestamps", "{#each [{x:7,w:300}] as n}{n.x+n.w/2} {157.0} {1/100000} {1/3} {9007199254740993-9007199254740992} {123456789012345678901234567890} {[-2.0,1.5]}{/each}", time=1795982914.9999998)
         case("Unicode normalization and heading truncation", prompt="> Cité\n\n" + "é😀e\u0301漢 " * 33,

@@ -1,4 +1,4 @@
-use chatgpt_conversation_to_typst::{Options, convert};
+use chatgpt_conversation_to_typst::{DesignOptions, Options, convert_with_design};
 use clap::{ArgAction, Parser};
 use std::{path::PathBuf, process::ExitCode};
 
@@ -59,6 +59,27 @@ struct Cli {
     keep_utm: bool,
     #[arg(
         long,
+        value_name = "PAPER",
+        help_heading = "Presentation",
+        help = "Paper preset: a4, a5, a6, us-letter, us-statement, or quarter-letter"
+    )]
+    paper: Option<String>,
+    #[arg(
+        long,
+        value_name = "STYLE",
+        help_heading = "Presentation",
+        help = "Presentation style: archive, lecture, or monochrome"
+    )]
+    style: Option<String>,
+    #[arg(
+        long,
+        value_name = "FILE.json",
+        help_heading = "Presentation",
+        help = "Reusable JSON design preferences"
+    )]
+    design: Option<PathBuf>,
+    #[arg(
+        long,
         value_name = "FILE.pdf",
         help_heading = "Options",
         help = "Compile a PDF (requires the pdf Cargo feature)"
@@ -95,7 +116,12 @@ fn main() -> ExitCode {
         keep_utm: cli.keep_utm,
         compile_pdf: cli.compile_pdf,
     };
-    match convert(&cli.input, &cli.output, &options) {
+    let design = DesignOptions {
+        paper: cli.paper,
+        style: cli.style,
+        design_file: cli.design,
+    };
+    match convert_with_design(&cli.input, &cli.output, &options, &design) {
         Ok(summary) => {
             println!("{summary}");
             ExitCode::SUCCESS

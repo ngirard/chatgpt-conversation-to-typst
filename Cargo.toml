@@ -1,11 +1,18 @@
 [package]
 name = "chatgpt-conversation-to-typst"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/ngirard/chatgpt-conversation-to-typst"
 description = "Convert a ChatGPT conversation into a self-contained Typst archive"
-include = ["/src/**", "/typst/chatgpt-conversation.typ", "/Cargo.*", "/LICENSE", "/README.md"]
+include = [
+    "/src/**",
+    "/typst/chatgpt-conversation.typ",
+    "/typst/design.typ",
+    "/Cargo.*",
+    "/LICENSE",
+    "/README.md",
+]
 
 [[bin]]
 name = "chatgpt2typst"

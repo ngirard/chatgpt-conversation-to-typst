@@ -18,8 +18,8 @@ For example, on Linux x86-64, run the following in an empty directory with an au
 
 ```sh
 repo=ngirard/chatgpt-conversation-to-typst
-archive=chatgpt2typst-0.1.0-rc.1-x86_64-unknown-linux-musl.tar.gz
-gh release download v0.1.0-rc.1 -R "$repo" -p "$archive" -p SHA256SUMS
+archive=chatgpt2typst-0.2.0-x86_64-unknown-linux-musl.tar.gz
+gh release download v0.2.0 -R "$repo" -p "$archive" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
 gh attestation verify "$archive" -R "$repo"
 tar -xzf "$archive"
@@ -32,9 +32,12 @@ On Windows, extract the ZIP and run `chatgpt2typst.exe`. Release builds include 
 
 ```sh
 chatgpt2typst export.json -o archive/ --conversation-id my-conversation \
-  --captured-at 2026-12-01 --title "Design review"
+  --captured-at 2026-12-01 --title "Design review" \
+  --paper a6 --style lecture
 chatgpt2typst capture.html -o archive/review.typ --lang en \
-  --source-url https://example.org/review --compile-pdf archive/review.pdf
+  --source-url https://example.org/review --paper us-statement \
+  --style monochrome --compile-pdf archive/review.pdf
+chatgpt2typst export.json -o archive/ --design preferences.json
 ```
 
 A directory output derives the document filename from the title. Use `--subtitle` for an optional subtitle and `--keep-utm` to retain tracking parameters. For reproducible output, set `--captured-at`. Otherwise the converter uses the SingleFile metadata, the filename date or the local date, in that order. PDF compilation fails on any Typst warning.
@@ -42,6 +45,98 @@ A directory output derives the document filename from the title. Use `--subtitle
 For JSON exports, `--conversation-id` selects one conversation if the export contains several. The converter follows parent pointers from `current_node`, resolves citations from tool results and renders the visible replies. For SingleFile captures, it reads turns inside `<main>` and recognizes older conversation-turn markup. The bounded DIL evaluator expands templates, arithmetic, field access and conditionals. Conversion runs offline.
 
 The CLI help and project documentation are in English. The historical French conversion summary and diagnostics match the reference implementation. The document language defaults to French. Use `--lang en` for English turn and prompt labels.
+
+## Document design
+
+Paper and presentation style are independent. `--paper` accepts `a4`, `a5`,
+`a6`, `us-letter`, `us-statement`, and `quarter-letter`. `--style` accepts
+`archive`, `lecture`, and `monochrome`. Omitting both keeps the default A4
+Archive presentation.
+
+A reusable JSON design file can select presets and override individual roles:
+
+```json
+{
+  "paper": "a5",
+  "style": "lecture",
+  "overrides": {
+    "body": "12pt",
+    "density": 1.05,
+    "fonts": { "heading": "Libertinus Serif" },
+    "palette": { "accent": "#264C40" },
+    "page": { "margin": { "x": "15mm" } }
+  }
+}
+```
+
+Explicit `--paper` and `--style` arguments override the corresponding file
+identifiers. The file's nested overrides remain active and are merged by role,
+so changing one palette color does not reset the other colors. Supported roles
+cover body size, modular scale (`scale`, normalized to `ratio`), density,
+leading, rule weight, body/heading/monospace fonts, palette, page geometry, and
+media sizing/SVG fallback policy. Colors use `#RRGGBB`; physical lengths use
+`pt`, `mm`, `cm`, or `in`.
+
+SVG fallback color and font policy is applied during conversion and materialized
+in the archived asset. Later preamble edits still control its frame, caption,
+and size, but do not rewrite the preserved SVG.
+
+For a custom sheet, replace the paper name with complete geometry:
+
+```json
+{
+  "paper": {
+    "width": "120mm",
+    "height": "170mm",
+    "margin": { "x": "12mm", "top": "15mm", "bottom": "17mm" }
+  },
+  "style": "archive"
+}
+```
+
+The generated preamble contains the fully resolved paper, style, and overrides;
+the original JSON file is not needed to move or recompile the archive. To tune
+an exported document later, edit the arguments to `conversation(...)` near the
+top of its `.typ` file and run Typst directly. For example:
+
+```typst
+#let (archive-document, user-prompt, ..) = conversation(
+  paper: "a6",
+  style: "lecture",
+  overrides: (
+    body: 12pt,
+    palette: (accent: rgb("#264C40"),),
+    page: (margin: (x: 12mm,),),
+  ),
+)
+```
+
+### Reusing the Typst kernel
+
+`design.typ` has no ChatGPT dependency. Copy it into another Typst project and
+resolve a page and typography design directly:
+
+```typst
+#import "design.typ": resolve
+#let design = resolve(
+  paper: (width: 120mm, height: 170mm,
+    margin: (x: 12mm, top: 15mm, bottom: 17mm)),
+  style: "archive",
+  overrides: (
+    fonts: (heading: "New Computer Modern",),
+    palette: (accent: rgb("#264C40"),),
+  ),
+)
+#set page(..design.page, fill: design.palette.paper)
+#set text(font: design.fonts.body, size: design.sizes.body,
+  fill: design.palette.ink)
+= Independent document
+This document imports only the reusable design kernel.
+```
+
+Library callers can keep using `convert(input, output, options)`. Use
+`convert_with_design(..., &DesignOptions { ... })` to select presets or a JSON
+design file without changing the existing `Options` structure.
 
 ## Source layout and dependencies
 
@@ -51,7 +146,8 @@ The CLI help and project documentation are in English. The historical French con
 | `src/openai.rs`, `src/singlefile.rs`, `src/dom.rs` | Input readers, metadata and active turns |
 | `src/dil.rs`, `src/markdown.rs` | Expression evaluation, template expansion and Markdown parsing |
 | `src/render.rs`, `src/components.rs`, `src/inline.rs`, `src/svg.rs`, `src/text.rs` | Typst rendering, references, images and escaping |
-| `typst/chatgpt-conversation.typ` | Presentation module embedded in the binary and copied to each archive |
+| `typst/design.typ` | Reusable page, typography, palette, and spacing kernel |
+| `typst/chatgpt-conversation.typ` | Conversation adapter and compatibility facade |
 | `reference/python/` | Executable specification and six reference tests |
 | `tests/fixtures/` | Synthetic three-turn conversation and SingleFile capture |
 | `scripts/compare-reference.sh` | Differential CLI tests against Python |
@@ -73,7 +169,7 @@ cargo test --locked --features pdf
 scripts/compare-reference.sh
 ```
 
-The golden tests compare every relative path and file byte. Differential tests also compare CLI summaries, option handling and formatting edge cases. Any change to expected output must be demonstrated with the Python reference. Generate updated fixtures with Python and record the reason in the commit.
+The golden tests compare every relative path and file byte. Differential tests also compare CLI summaries, design precedence, custom paper and media policy, option handling, and formatting edge cases. Any change to expected output must be demonstrated with the Python reference. Generate updated fixtures with Python and record the reason in the commit.
 
 Both fixtures are synthetic. The JSON fixture exercises three turns, five SVG assets, nested DIL, source resolution and branch filtering. Release archives contain the executable, this README and the MIT license.
 

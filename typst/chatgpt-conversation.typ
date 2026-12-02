@@ -1,428 +1,274 @@
-// Reusable Typst presentation and semantic-markup module for archived ChatGPT conversations.
-// Standalone module: relies exclusively on Typst's standard library (no commitment DSL imports).
+// Conversation adapter for the reusable, conversation-agnostic design kernel.
+#import "design.typ": resolve
 
-#let _ink = rgb("1e293b")
-#let _muted = rgb("52677a")
-#let _accent = rgb("244960")
-#let _surface = rgb("f4f7f9")
-#let _card-bg = rgb("fbfcfd")
-#let _border = rgb("cbd5e1")
-#let _pill-bg = rgb("eef2f6")
+#let conversation(paper: "a4", style: "archive", overrides: (:)) = {
+  let t = resolve(paper: paper, style: style, overrides: overrides)
 
-#let archive-document(
-  title: "Archived conversation",
-  subtitle: none,
-  source-url: none,
-  canonical-url: none,
-  conversation-id: none,
-  captured-at: none,
-  created-at: none,
-  updated-at: none,
-  lang: "fr",
-  turn-count: 0,
-  references: (),
-  show-outline: true,
-  body,
-) = {
-  set document(
-    title: title,
-    author: "ChatGPT conversation archive",
-    description: if subtitle != none { subtitle } else { title },
-  )
-  set text(font: "Libertinus Serif", size: 10.5pt, fill: _ink, lang: lang)
-  set page(
-    paper: "a4",
-    margin: (x: 22mm, top: 22mm, bottom: 23mm),
-    numbering: "1 / 1",
-    header: context {
+  let archive-document(
+    title: "Archived conversation", subtitle: none, source-url: none,
+    canonical-url: none, conversation-id: none, captured-at: none,
+    created-at: none, updated-at: none, lang: "fr", turn-count: 0,
+    references: (), show-outline: true, body,
+  ) = {
+    set document(title: title, author: "ChatGPT conversation archive",
+      description: if subtitle != none { subtitle } else { title })
+    set page(..t.page, fill: t.palette.paper, numbering: "1 / 1", header: context {
       if counter(page).get().first() > 1 [
-        #set text(size: 8.5pt, fill: _muted)
-        #title
-        #h(1fr)
-        #if captured-at != none [#captured-at]
+        #set text(size: t.sizes.meta, fill: t.palette.secondary)
+        #title #h(1fr) #if captured-at != none [#captured-at]
       ]
-    },
-  )
-  set par(justify: true, leading: 0.62em)
-  set heading(numbering: none)
-  set outline(indent: 1.2em, depth: 3)
-
-  show heading.where(level: 1): it => {
-    block(above: 2em, below: 0.9em)[
-      #text(size: 15pt, weight: "bold", fill: _accent, it.body)
-      #v(-0.45em)
-      #line(length: 100%, stroke: 0.7pt + _border)
+    })
+    set text(font: t.fonts.body, size: t.sizes.body, fill: t.palette.ink,
+      lang: lang, overhang: false)
+    set par(justify: true, leading: t.line-gap)
+    set heading(numbering: none)
+    set outline(indent: t.gap.medium, depth: 3)
+    show heading.where(level: 1): it => block(above: t.gap.huge, below: t.gap.regular)[
+      #text(font: t.fonts.heading, size: t.sizes.h1, weight: "bold",
+        fill: t.palette.accent, it.body)
+      #v(-t.gap.small)
+      #line(length: 100%, stroke: t.stroke.thin + t.palette.border)
     ]
-  }
-  show heading.where(level: 2): set text(size: 12.5pt, fill: _ink)
-  show heading.where(level: 2): set block(above: 1.4em, below: 0.65em)
-  show heading.where(level: 3): set text(size: 11pt, fill: _accent)
-  show heading.where(level: 3): set block(above: 1.05em, below: 0.5em)
-  show heading.where(level: 4): set text(size: 10.5pt, style: "italic", fill: _muted)
-  show heading.where(level: 4): set block(above: 0.9em, below: 0.45em)
+    show heading.where(level: 2): set text(font: t.fonts.heading, size: t.sizes.h2)
+    show heading.where(level: 2): set block(above: t.gap.large, below: t.gap.medium)
+    show heading.where(level: 3): set text(font: t.fonts.heading, size: t.sizes.h3, fill: t.palette.accent)
+    show heading.where(level: 3): set block(above: t.gap.regular, below: t.gap.medium)
+    show heading.where(level: 4): set text(font: t.fonts.heading, size: t.sizes.h4, style: "italic", fill: t.palette.secondary)
+    show heading.where(level: 5): set text(font: t.fonts.heading, size: t.sizes.h5, weight: "bold")
+    show heading.where(level: 6): set text(font: t.fonts.heading, size: t.sizes.h6, style: "italic")
+    show raw.where(block: false): box.with(fill: t.palette.code,
+      inset: (x: t.gap.small, y: 0pt), outset: (y: 2pt), radius: t.radius.small)
+    show raw: set text(font: t.fonts.mono, size: t.sizes.code)
+    show raw.where(block: true): it => block(width: 100%, breakable: true,
+      fill: t.palette.code, stroke: t.stroke.thin + t.palette.border,
+      radius: t.radius.regular, inset: t.gap.medium,
+      above: t.gap.regular, below: t.gap.regular, it)
+    if style == "monochrome" { set raw(theme: none) }
+    show link: set text(fill: t.palette.link)
+    set table(stroke: t.stroke.thin + t.palette.border, inset: t.gap.small)
+    show table.cell.where(y: 0): set text(weight: "bold")
 
-  show raw.where(block: false): box.with(
-    fill: rgb("f1f5f9"),
-    inset: (x: 3pt, y: 0pt),
-    outset: (y: 2pt),
-    radius: 2pt,
-  )
-  show raw: set text(size: 0.86em)
-  show raw.where(block: true): it => block(
-    width: 100%,
-    fill: rgb("f8fafc"),
-    stroke: 0.5pt + _border,
-    radius: 4pt,
-    inset: (x: 10pt, y: 8pt),
-    above: 0.8em,
-    below: 0.9em,
-    it,
-  )
-
-  show link: set text(fill: _accent)
-  set table(
-    stroke: 0.4pt + _border,
-    inset: (x: 6pt, y: 5pt),
-  )
-  show table.cell.where(y: 0): set text(weight: "bold")
-
-  let labels = if lang == "fr" {
-    (
-      provenance: "Métadonnées d’archivage",
-      share-link: "Lien de partage",
-      capture-url: "URL capturée",
-      conv-id: "Identifiant de conversation",
-      captured: "Date de capture",
-      turns: "Échanges archivés",
-      toc: "Sommaire",
-      refs: "Index consolidé des références externes",
-      ref-label: "Référence",
-      ref-url: "URL",
-    )
-  } else {
-    (
-      provenance: "Archive metadata",
-      share-link: "Share URL",
-      capture-url: "Captured URL",
-      conv-id: "Conversation ID",
-      captured: "Captured at",
-      turns: "Archived turns",
-      toc: "Contents",
-      refs: "Consolidated external references",
-      ref-label: "Reference",
-      ref-url: "URL",
-    )
-  }
-
-  align(center)[
-    #block(above: 0.6em, below: 1.2em)[
-      #text(size: 20pt, weight: "bold", fill: _ink)[#title]
-      #if subtitle != none [
-        #parbreak()
-        #v(0.25em)
-        #text(size: 12pt, fill: _accent)[#subtitle]
-      ]
-    ]
-  ]
-
-  block(
-    width: 100%,
-    fill: _surface,
-    stroke: (left: 2.5pt + _accent),
-    inset: (x: 11pt, y: 9pt),
-    below: 1.3em,
-  )[
-    #text(weight: "bold", fill: _accent)[#labels.provenance]
-    #v(0.35em)
-    #set text(size: 9.5pt)
-    #let meta-rows = ()
-    #if source-url != none {
-      meta-rows.push(([*#labels.share-link*], link(source-url)[#raw(source-url)]))
-    }
-    #if canonical-url != none and canonical-url != source-url {
-      meta-rows.push(([*#labels.capture-url*], link(canonical-url)[#raw(canonical-url)]))
-    }
-    #if conversation-id != none {
-      meta-rows.push(([*#labels.conv-id*], raw(conversation-id)))
-    }
-    #if captured-at != none {
-      meta-rows.push(([*#labels.captured*], [#captured-at]))
-    }
-    #if created-at != none {
-      meta-rows.push((if lang == "fr" { [Création (UTC)] } else { [Created (UTC)] }, [#created-at]))
-    }
-    #if updated-at != none {
-      meta-rows.push((if lang == "fr" { [Mise à jour (UTC)] } else { [Updated (UTC)] }, [#updated-at]))
-    }
-    #if turn-count > 0 {
-      meta-rows.push(([*#labels.turns*], [#turn-count]))
-    }
-    #if meta-rows.len() > 0 {
-      grid(
-        columns: (auto, 1fr),
-        column-gutter: 12pt,
-        row-gutter: 4pt,
-        ..meta-rows.flatten(),
-      )
-    }
-  ]
-
-  if show-outline {
-    outline(title: [#labels.toc])
-    v(0.8em)
-  }
-
-  body
-
-  if references.len() > 0 {
-    heading(level: 1)[#labels.refs]
-    table(
-      columns: (auto, 1.3fr, 2fr),
-      table.header([*\#*], [*#labels.ref-label*], [*#labels.ref-url*]),
-      ..references.enumerate().map(((idx, item)) => (
-        [#(idx + 1)],
-        [#item.label],
-        link(item.url)[#raw(item.url)],
-      )).flatten(),
-    )
-  }
-}
-
-#let user-prompt(turn: none, timestamp: none, label: "Prompt utilisateur", body) = block(
-  width: 100%,
-  fill: _surface,
-  stroke: (left: 2.5pt + _accent, rest: 0.4pt + _border),
-  radius: (right: 4pt),
-  inset: (x: 11pt, y: 8.5pt),
-  above: 0.8em,
-  below: 1em,
-)[
-  #grid(
-    columns: (1fr, auto),
-    text(size: 9pt, weight: "bold", fill: _accent)[
-      #label#if turn != none [ · \##turn]
-    ],
-    if timestamp != none {
-      text(size: 8.5pt, fill: _muted)[#timestamp]
-    },
-  )
-  #v(0.3em)
-  #body
-]
-
-#let agent-activity(summary) = block(
-  above: 0.2em,
-  below: 0.7em,
-)[
-  #box(
-    fill: _pill-bg,
-    stroke: 0.4pt + _border,
-    radius: 3pt,
-    inset: (x: 6pt, y: 2.5pt),
-  )[
-    #text(size: 8.5pt, style: "italic", fill: _muted)[#summary]
-  ]
-]
-
-#let agent-reasoning(title: "Trace de raisonnement", body) = block(
-  width: 100%,
-  fill: rgb("f8fafc"),
-  stroke: (left: 1.8pt + _muted, rest: 0.4pt + _border),
-  inset: (x: 10pt, y: 7pt),
-  above: 0.5em,
-  below: 0.9em,
-)[
-  #text(size: 9pt, weight: "bold", fill: _muted)[#title]
-  #v(0.25em)
-  #set text(size: 9.5pt, fill: _muted)
-  #body
-]
-
-#let source-pill(label, url: none) = {
-  let badge = box(
-    baseline: 15%,
-    fill: _pill-bg,
-    stroke: 0.35pt + _border,
-    inset: (x: 4.5pt, y: 1.4pt),
-    radius: 3pt,
-    text(size: 8pt, fill: _muted)[#label],
-  )
-  if url != none { link(url, badge) } else { badge }
-}
-
-#let status-badge(color: "info", body) = {
-  let ink = if color == "success" { rgb("166534") }
-    else if color == "warning" { rgb("92400e") }
-    else if color == "danger" { rgb("991b1b") }
-    else { _accent }
-  box(
-    fill: ink.lighten(92%),
-    stroke: 0.4pt + ink.lighten(65%),
-    radius: 3pt,
-    inset: (x: 5pt, y: 2pt),
-    text(size: 8.5pt, fill: ink, body),
-  )
-}
-
-#let callout-quote(body) = block(
-  width: 100%,
-  stroke: (left: 2pt + _muted),
-  inset: (left: 10pt, y: 3pt),
-  above: 0.65em,
-  below: 0.65em,
-  text(style: "italic", fill: rgb("334155"), body),
-)
-
-#let rich-card(title: none, caption: none, footer: none, breakable: false, body) = block(
-  width: 100%,
-  breakable: breakable,
-  fill: _card-bg,
-  stroke: 0.6pt + _border,
-  radius: 5pt,
-  inset: (x: 12pt, y: 10pt),
-  above: 0.9em,
-  below: 1em,
-)[
-  #if title != none [
-    #text(size: 11pt, weight: "bold", fill: _accent)[#title]
-    #v(0.2em)
-  ]
-  #if caption != none [
-    #text(size: 9.2pt, fill: _muted)[#caption]
-    #v(0.35em)
-  ]
-  #body
-  #if footer != none [
-    #v(0.35em)
-    #text(size: 8.8pt, fill: _muted)[#footer]
-  ]
-]
-
-#let card-caption(body) = block(above: 0.3em, below: 0.3em)[
-  #text(size: 9pt, fill: _muted)[#body]
-]
-
-#let card-divider() = block(above: 0.45em, below: 0.45em)[
-  #line(length: 100%, stroke: 0.4pt + _border)
-]
-
-#let spec-field(key, value) = block(above: 0.3em, below: 0.3em)[
-  #grid(
-    columns: (82pt, 1fr),
-    column-gutter: 10pt,
-    text(size: 9.5pt, weight: "bold", fill: _muted)[#key],
-    value,
-  )
-]
-
-#let split-row(left-content, right-content) = block(above: 0.3em, below: 0.3em)[
-  #grid(
-    columns: (1fr, auto),
-    column-gutter: 10pt,
-    left-content,
-    align(right, right-content),
-  )
-]
-
-#let metric-bar(label: [], value: [], percent: 0, color: "#0d9488") = block(
-  above: 0.35em,
-  below: 0.45em,
-)[
-  #grid(
-    columns: (1fr, auto),
-    column-gutter: 8pt,
-    text(size: 9.5pt)[#label],
-    align(right, text(size: 9.5pt)[#value]),
-  )
-  #v(0.2em)
-  #let clamped = calc.max(0, calc.min(100, percent))
-  #block(
-    width: 100%,
-    height: 7pt,
-    fill: rgb("e2e8f0"),
-    radius: 2pt,
-    clip: true,
-  )[
-    #if clamped > 0 {
-      box(
-        width: clamped * 1%,
-        height: 7pt,
-        fill: rgb(color),
-        radius: 2pt,
-      )
-    }
-  ]
-]
-
-#let color-legend(align-mode: left, ..items) = block(above: 0.35em, below: 0.45em)[
-  #align(align-mode)[
-    #stack(
-      dir: ltr,
-      spacing: 12pt,
-      ..items.pos().map(item => box[
-        #box(
-          width: 7.5pt,
-          height: 7.5pt,
-          baseline: 5%,
-          fill: rgb(item.color),
-          stroke: 0.3pt + _border,
-          radius: 1.5pt,
-        )
-        #h(4pt)
-        #text(size: 8.8pt, fill: _muted)[#item.label]
-      ]),
-    )
-  ]
-]
-
-#let badge-cell(bg, fg: none, body) = box(
-  width: 22pt,
-  height: 15pt,
-  fill: rgb(bg),
-  radius: 2.5pt,
-  align(center + horizon)[
-    #if fg != none {
-      text(size: 8.5pt, fill: rgb(fg), body)
-    } else {
-      text(size: 8.5pt, body)
-    }
-  ],
-)
-
-// Renders a vector SVG diagram in PDF while exposing its structured text
-// inline in the .typ source (`extracted-text`) for direct LLM consumption.
-#let svg-diagram(
-  path,
-  width: 78%,
-  caption: none,
-  extracted-text: (),
-) = {
-  let alt-summary = if extracted-text.len() > 0 {
-    extracted-text.join(" | ")
-  } else {
-    none
-  }
-  block(
-    width: 100%,
-    fill: _card-bg,
-    stroke: 0.5pt + _border,
-    radius: 5pt,
-    inset: (x: 12pt, y: 10pt),
-    above: 0.85em,
-    below: 0.95em,
-  )[
-    #align(center)[
-      #if alt-summary != none {
-        image(path, width: width, alt: alt-summary)
+    let labels = if lang == "fr" {(
+      provenance: "Métadonnées d’archivage", share-link: "Lien de partage",
+      capture-url: "URL capturée", conv-id: "Identifiant de conversation",
+      captured: "Date de capture", turns: "Échanges archivés", toc: "Sommaire",
+      refs: "Index consolidé des références externes", ref-label: "Référence", ref-url: "URL",
+    )} else {(
+      provenance: "Archive metadata", share-link: "Share URL",
+      capture-url: "Captured URL", conv-id: "Conversation ID",
+      captured: "Captured at", turns: "Archived turns", toc: "Contents",
+      refs: "Consolidated external references", ref-label: "Reference", ref-url: "URL",
+    )}
+    align(center)[#block(above: t.gap.medium, below: t.gap.large)[
+      #text(font: t.fonts.heading, size: t.sizes.title, weight: "bold", fill: t.palette.ink)[#title]
+      #if subtitle != none [#parbreak() #v(t.gap.small)
+        #text(size: t.sizes.h3, fill: t.palette.accent)[#subtitle]]
+    ]]
+    block(width: 100%, breakable: true, fill: t.palette.surface,
+      stroke: (left: t.stroke.strong + t.palette.accent),
+      inset: t.gap.medium, below: t.gap.large)[
+      #text(weight: "bold", fill: t.palette.accent)[#labels.provenance]
+      #v(t.gap.small)
+      #set text(size: t.sizes.small)
+      #let rows = ()
+      #if source-url != none { rows.push(([*#labels.share-link*], link(source-url)[#source-url])) }
+      #if canonical-url != none and canonical-url != source-url { rows.push(([*#labels.capture-url*], link(canonical-url)[#canonical-url])) }
+      #if conversation-id != none { rows.push(([*#labels.conv-id*], [#conversation-id])) }
+      #if captured-at != none { rows.push(([*#labels.captured*], [#captured-at])) }
+      #if created-at != none { rows.push((if lang == "fr" {[Création (UTC)]} else {[Created (UTC)]}, [#created-at])) }
+      #if updated-at != none { rows.push((if lang == "fr" {[Mise à jour (UTC)]} else {[Updated (UTC)]}, [#updated-at])) }
+      #if turn-count > 0 { rows.push(([*#labels.turns*], [#turn-count])) }
+      #if rows.len() > 0 { layout(region => if region.width < t.field-min-width {
+        stack(dir: ttb, spacing: t.gap.medium,
+          ..rows.map(row => [#row.first() #linebreak() #row.last()]))
       } else {
-        image(path, width: width)
-      }
+        grid(columns: (auto, 1fr), column-gutter: t.gap.medium,
+          row-gutter: t.gap.small, ..rows.flatten())
+      }) }
     ]
-    #if caption != none [
-      #v(0.35em)
-      #align(center)[
-        #text(size: 9pt, fill: _muted)[#caption]
+    if show-outline { outline(title: [#labels.toc]); v(t.gap.regular) }
+    body
+    if references.len() > 0 {
+      heading(level: 1)[#labels.refs]
+      layout(region => if region.width < t.table-min-width {
+        stack(dir: ttb, spacing: t.gap.regular,
+          ..references.enumerate().map(((idx, item)) => block(breakable: true)[
+            #text(weight: "bold")[#(idx + 1). #item.label]
+            #linebreak() #link(item.url)[#item.url]
+          ]))
+      } else {
+        table(columns: (auto, 1.3fr, 2fr),
+          table.header([*\#*], [*#labels.ref-label*], [*#labels.ref-url*]),
+          ..references.enumerate().map(((idx, item)) => (
+            [#(idx + 1)], [#item.label], link(item.url)[#item.url],
+          )).flatten())
+      })
+    }
+  }
+
+  let user-prompt(turn: none, timestamp: none, label: "Prompt utilisateur", body) = block(
+    width: 100%, breakable: true, fill: t.palette.surface,
+    stroke: (left: t.stroke.strong + t.palette.accent, rest: t.stroke.thin + t.palette.border),
+    radius: (right: t.radius.regular), inset: t.gap.medium,
+    above: t.gap.regular, below: t.gap.large)[
+    #layout(region => {
+      let tag = text(size: t.sizes.small, weight: "bold", fill: t.palette.accent)[
+        #label#if turn != none [ · \##turn]
       ]
+      if timestamp == none { tag } else if region.width < t.split-min-width {
+        stack(dir: ttb, spacing: t.gap.hair, tag,
+          text(size: t.sizes.meta, fill: t.palette.secondary)[#timestamp])
+      } else {
+        grid(columns: (1fr, auto), column-gutter: t.gap.small, tag,
+          text(size: t.sizes.meta, fill: t.palette.secondary)[#timestamp])
+      }
+    })
+    #v(t.gap.small) #body
+  ]
+
+  let agent-activity(summary) = block(above: t.gap.hair, below: t.gap.medium)[
+    #box(fill: t.palette.surface, stroke: t.stroke.thin + t.palette.border,
+      radius: t.radius.small, inset: (x: t.gap.medium, y: t.gap.small))[
+      #text(size: t.sizes.meta, style: "italic", fill: t.palette.secondary)[#summary]
     ]
   ]
+  let agent-reasoning(title: "Trace de raisonnement", body) = block(
+    width: 100%, breakable: true, fill: t.palette.card,
+    stroke: (left: t.stroke.strong + t.palette.secondary, rest: t.stroke.thin + t.palette.border),
+    inset: t.gap.medium, above: t.gap.medium, below: t.gap.regular)[
+    #text(size: t.sizes.small, weight: "bold", fill: t.palette.secondary)[#title]
+    #v(t.gap.small)
+    #set text(size: t.sizes.small, fill: t.palette.secondary)
+    #body
+  ]
+  let source-pill(label, url: none) = {
+    let badge = box(baseline: 15%, fill: t.palette.surface,
+      stroke: t.stroke.thin + t.palette.border, inset: (x: t.gap.small, y: t.gap.hair),
+      radius: t.radius.small, text(size: t.sizes.meta, fill: t.palette.secondary)[#label])
+    if url != none { link(url, badge) } else { badge }
+  }
+  let status-badge(color: "info", body) = {
+    let ink = if color in t.palette { t.palette.at(color) } else { t.palette.info }
+    box(fill: ink.lighten(92%), stroke: t.stroke.thin + ink.lighten(55%),
+      radius: t.radius.small, inset: (x: t.gap.small, y: t.gap.hair),
+      text(size: t.sizes.meta, fill: ink, body))
+  }
+  let callout-quote(body) = block(width: 100%, breakable: true,
+    stroke: (left: t.stroke.strong + t.palette.secondary),
+    inset: (left: t.gap.medium, y: t.gap.small), above: t.gap.medium, below: t.gap.medium,
+    text(style: "italic", fill: t.palette.ink, body))
+  let rich-card(title: none, caption: none, footer: none, breakable: false, body) = block(
+    width: 100%, breakable: breakable, fill: t.palette.card,
+    stroke: t.stroke.thin + t.palette.border, radius: t.radius.regular,
+    inset: t.gap.medium, above: t.gap.regular, below: t.gap.large)[
+    #if title != none [#text(font: t.fonts.heading, size: t.sizes.h3,
+      weight: "bold", fill: t.palette.accent)[#title] #v(t.gap.small)]
+    #if caption != none [#text(size: t.sizes.small, fill: t.palette.secondary)[#caption] #v(t.gap.small)]
+    #body
+    #if footer != none [#v(t.gap.small) #text(size: t.sizes.meta, fill: t.palette.secondary)[#footer]]
+  ]
+  let card-caption(body) = block(above: t.gap.small, below: t.gap.small)[
+    #text(size: t.sizes.small, fill: t.palette.secondary)[#body]
+  ]
+  let card-divider() = block(above: t.gap.small, below: t.gap.small)[
+    #line(length: 100%, stroke: t.stroke.thin + t.palette.border)
+  ]
+  let content-divider() = block(above: t.gap.large, below: t.gap.large)[
+    #line(length: 100%, stroke: t.stroke.thin + t.palette.border)
+  ]
+  let spec-field(key, value) = block(above: t.gap.small, below: t.gap.small)[
+    #layout(region => {
+      let label = text(size: t.sizes.small, weight: "bold", fill: t.palette.secondary)[#key]
+      if region.width < t.field-min-width {
+        stack(dir: ttb, spacing: t.gap.small, label, value)
+      } else { grid(columns: (1fr, 3fr), column-gutter: t.gap.medium, label, value) }
+    })
+  ]
+  let split-row(left-content, right-content) = block(above: t.gap.small, below: t.gap.small)[
+    #layout(region => if region.width < t.split-min-width {
+      stack(dir: ttb, spacing: t.gap.small, left-content, right-content)
+    } else { grid(columns: (1fr, auto), column-gutter: t.gap.medium,
+      left-content, align(right, right-content)) })
+  ]
+  let metric-bar(label: [], value: [], percent: 0, color: "#0d9488") = block(
+    above: t.gap.small, below: t.gap.medium)[
+    #split-row(text(size: t.sizes.small)[#label], text(size: t.sizes.small)[#value])
+    #v(t.gap.hair)
+    #let clamped = calc.max(0, calc.min(100, percent))
+    #block(width: 100%, height: t.bar-height, fill: t.palette.surface,
+      radius: t.radius.small, clip: true)[
+      #if clamped > 0 { box(width: clamped * 1%, height: t.bar-height,
+        fill: rgb(color), radius: t.radius.small) }
+    ]
+  ]
+  let color-legend(align-mode: left, ..items) = block(above: t.gap.small, below: t.gap.medium)[
+    #align(align-mode)[#stack(dir: ttb, spacing: t.gap.small,
+      ..items.pos().map(item => box[
+        #box(width: t.sizes.small, height: t.sizes.small, baseline: 5%, fill: rgb(item.color),
+          stroke: t.stroke.thin + t.palette.border, radius: t.radius.small)
+        #h(t.gap.small) #text(size: t.sizes.small, fill: t.palette.secondary)[#item.label]
+      ]))]
+  ]
+  let badge-cell(bg, fg: none, body) = {
+    let label = if fg != none {
+      text(size: t.sizes.meta, fill: rgb(fg), body)
+    } else {
+      text(size: t.sizes.meta, body)
+    }
+    box(inset: (x: t.gap.small, y: t.gap.hair), fill: rgb(bg),
+      radius: t.radius.small, align(center + horizon, label))
+  }
+  let archived-image(path, width: none, caption: none) = block(
+    width: 100%, breakable: true, above: t.gap.regular, below: t.gap.regular)[
+    #let target-width = if width == none { t.media.at("image-width") } else { width }
+    #align(center)[#image(path, width: calc.min(target-width, t.image-max-width))]
+    #if caption != none [#v(t.gap.small)
+      #align(center)[#text(size: t.sizes.small, fill: t.palette.secondary)[#caption]]]
+  ]
+  let svg-diagram(path, width: none, caption: none, extracted-text: ()) = {
+    let alt = if extracted-text.len() > 0 { extracted-text.join(" | ") } else { none }
+    let target-width = if width == none { t.media.at("diagram-width") } else { width }
+    let diagram = if alt != none {
+      image(path, width: calc.min(target-width, t.image-max-width), alt: alt)
+    } else {
+      image(path, width: calc.min(target-width, t.image-max-width))
+    }
+    block(width: 100%, breakable: true, fill: t.palette.card,
+      stroke: t.stroke.thin + t.palette.border, radius: t.radius.regular,
+      inset: t.gap.medium, above: t.gap.regular, below: t.gap.regular)[
+      #align(center, diagram)
+      #if caption != none [#v(t.gap.small)
+        #align(center)[#text(size: t.sizes.small, fill: t.palette.secondary)[#caption]]]
+    ]
+  }
+  (
+    archive-document: archive-document, user-prompt: user-prompt,
+    agent-activity: agent-activity, agent-reasoning: agent-reasoning,
+    source-pill: source-pill, status-badge: status-badge, callout-quote: callout-quote,
+    rich-card: rich-card, card-caption: card-caption, card-divider: card-divider,
+    content-divider: content-divider, spec-field: spec-field, split-row: split-row,
+    metric-bar: metric-bar, color-legend: color-legend, badge-cell: badge-cell,
+    archived-image: archived-image, svg-diagram: svg-diagram,
+  )
 }
+
+// Compatibility facade for archives that import all historical functions.
+#let _default = conversation()
+#let archive-document = _default.archive-document
+#let user-prompt = _default.user-prompt
+#let agent-activity = _default.agent-activity
+#let agent-reasoning = _default.agent-reasoning
+#let source-pill = _default.source-pill
+#let status-badge = _default.status-badge
+#let callout-quote = _default.callout-quote
+#let rich-card = _default.rich-card
+#let card-caption = _default.card-caption
+#let card-divider = _default.card-divider
+#let content-divider = _default.content-divider
+#let spec-field = _default.spec-field
+#let split-row = _default.split-row
+#let metric-bar = _default.metric-bar
+#let color-legend = _default.color-legend
+#let badge-cell = _default.badge-cell
+#let archived-image = _default.archived-image
+#let svg-diagram = _default.svg-diagram

@@ -2,7 +2,6 @@ use crate::{
     dil::expand_dil,
     dom::{Node, parse},
     render::Archiver,
-    svg,
     text::{html, re, unescape, urlencode, word_end, word_start},
 };
 use anyhow::{Context, Result, ensure};
@@ -123,7 +122,7 @@ pub fn blocks(source: &str, depth: usize) -> Result<String> {
     }
     Ok(out.join("\n"))
 }
-fn transform(s: &str) -> Result<String> {
+fn transform(s: &str, archive: &Archiver) -> Result<String> {
     let mut out = String::new();
     let mut pos = 0;
     while let Some((offset, _)) = s[pos..]
@@ -135,7 +134,7 @@ fn transform(s: &str) -> Result<String> {
             break;
         };
         out.push_str(&s[pos..start]);
-        let (svg, _) = svg::normalize(&s[start..end])?;
+        let (svg, _) = archive.normalize_svg(&s[start..end])?;
         out.push_str(&format!(
             "<img src=\"data:image/svg+xml,{}\"/>",
             urlencode(&svg, false)
@@ -178,11 +177,11 @@ pub fn tree(s: &str, archive: &mut Archiver, refs: &Citations) -> Result<Node> {
     let mut pos = 0;
     let mut expanded = String::new();
     for m in re!(r"(?s)```.*?```|`[^`\n]*`").find_iter(&s) {
-        expanded.push_str(&transform(&s[pos..m.start()])?);
+        expanded.push_str(&transform(&s[pos..m.start()], archive)?);
         expanded.push_str(m.as_str());
         pos = m.end()
     }
-    expanded.push_str(&transform(&s[pos..])?);
+    expanded.push_str(&transform(&s[pos..], archive)?);
     let (mut root, _) = parse(&blocks(&expanded, 0)?)?;
     adapt(&mut root, archive, refs)?;
     Ok(root)

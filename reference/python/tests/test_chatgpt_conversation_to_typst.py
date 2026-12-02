@@ -24,7 +24,9 @@ from chatgpt_conversation_to_typst import (
     convert_chatgpt_html_to_typst,
     convert_chatgpt_to_typst,
     expand_dil,
+    load_design_preferences,
     read_openai_conversation,
+    validate_design_preferences,
 )
 
 
@@ -232,6 +234,81 @@ def sample_conversation():
 
 
 class TestChatGptArchive(unittest.TestCase):
+    def test_design_validation_priority_and_precise_errors(self):
+        value = {
+            "paper": "a5",
+            "style": "lecture",
+            "overrides": {
+                "body": "12pt",
+                "density": 1.05,
+                "fonts": {"heading": "Libertinus Serif"},
+                "palette": {"accent": "#264C40"},
+                "page": {"margin": {"x": "15mm"}},
+            },
+        }
+        self.assertEqual(validate_design_preferences(value)["overrides"]["body"], "12pt")
+        with tempfile.TemporaryDirectory(prefix="chatgpt-design-") as tmp:
+            design = Path(tmp) / "preferences.json"
+            design.write_text(json.dumps(value), encoding="utf-8")
+            resolved = load_design_preferences(design, paper="a6")
+            self.assertEqual(resolved["paper"], "a6")
+            self.assertEqual(resolved["style"], "lecture")
+            self.assertEqual(resolved["overrides"]["page"]["margin"]["x"], "15mm")
+
+        bad_values = [
+            ({"style": "glossy"}, r"design\.style"),
+            ({"paper": "a7"}, r"design\.paper"),
+            ({"overrides": {"palette": {"acccent": "#123456"}}}, r"design\.overrides\.palette\.acccent"),
+            ({"overrides": {"body": "12px"}}, r"design\.overrides\.body"),
+            ({"overrides": {"page": {"margin": {"x": "-2mm"}}}}, r"design\.overrides\.page\.margin\.x"),
+            ({"overrides": {"palette": {"accent": "blue"}}}, r"design\.overrides\.palette\.accent"),
+        ]
+        for bad, path in bad_values:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, path):
+                validate_design_preferences(bad)
+
+    def test_invalid_design_does_not_create_archive(self):
+        with tempfile.TemporaryDirectory(prefix="chatgpt-invalid-design-") as tmp:
+            root = Path(tmp)
+            source = root / "export.json"
+            source.write_text(json.dumps(sample_conversation()), encoding="utf-8")
+            design = root / "bad.json"
+            design.write_text('{"overrides":{"palette":{"accent":"oops"}}}', encoding="utf-8")
+            output = root / "new" / "archive.typ"
+            with self.assertRaisesRegex(ValueError, r"design\.overrides\.palette\.accent"):
+                convert_chatgpt_to_typst(source, output, design=design)
+            self.assertFalse(output.parent.exists())
+
+    def test_all_paper_style_pairs_compile_for_both_inputs(self):
+        dimensions = {
+            "a4": (595.28, 841.89), "a5": (419.53, 595.28),
+            "a6": (297.64, 419.53), "us-letter": (612.0, 792.0),
+            "us-statement": (396.0, 612.0), "quarter-letter": (306.0, 396.0),
+        }
+        inputs = {
+            "synthetic": ROOT / "tests/fixtures/synthetic/input/conversation.json",
+            "singlefile": ROOT / "tests/fixtures/singlefile/input/sample.html",
+        }
+        with tempfile.TemporaryDirectory(prefix="chatgpt-design-matrix-") as tmp:
+            root = Path(tmp)
+            for input_name, source in inputs.items():
+                for paper, expected in dimensions.items():
+                    for style in ("archive", "lecture", "monochrome"):
+                        with self.subTest(input=input_name, paper=paper, style=style):
+                            case = root / input_name / paper / style
+                            output = case / "archive.typ"
+                            convert_chatgpt_to_typst(
+                                source, output, captured_at="2026-12-01",
+                                paper=paper, style=style,
+                            )
+                            pdf, warnings = typst.compile_with_warnings(str(output), root=str(case))
+                            self.assertEqual(warnings, [])
+                            pages = PdfReader(io.BytesIO(pdf)).pages
+                            self.assertGreater(len(pages), 0)
+                            for page in pages:
+                                self.assertAlmostEqual(float(page.mediabox.width), expected[0], delta=0.1)
+                                self.assertAlmostEqual(float(page.mediabox.height), expected[1], delta=0.1)
+
     def test_json_active_branch_rich_content_and_warning_free_pdf(self):
         with tempfile.TemporaryDirectory(prefix="chatgpt-json-") as tmp:
             root = Path(tmp)

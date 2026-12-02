@@ -15,6 +15,7 @@ from datetime import date, datetime, timezone
 from html import escape, unescape
 from html.parser import HTMLParser
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -22,6 +23,224 @@ import sys
 import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
+
+
+PAPER_PRESETS = frozenset({
+    "a4", "a5", "a6", "us-letter", "us-statement", "quarter-letter",
+})
+STYLE_PRESETS = frozenset({"archive", "lecture", "monochrome"})
+LENGTH_RE = re.compile(r"^(?:0|(?:\d+(?:\.\d+)?|\.\d+)(?:pt|mm|cm|in))$")
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+FONT_ROLES = frozenset({"body", "heading", "mono"})
+PALETTE_ROLES = frozenset({
+    "paper", "ink", "secondary", "accent", "link", "surface", "card",
+    "border", "code", "info", "success", "warning", "danger",
+})
+OVERRIDE_KEYS = frozenset({
+    "body", "density", "ratio", "scale", "leading", "rule", "fonts", "palette", "page", "media",
+})
+
+
+def _design_error(path: str, message: str) -> ValueError:
+    return ValueError(f"Préférence invalide à {path} : {message}")
+
+
+def _object(value, path: str) -> dict:
+    if not isinstance(value, dict):
+        raise _design_error(path, "objet attendu")
+    return value
+
+
+def _known_keys(value: dict, allowed: frozenset[str], path: str) -> None:
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise _design_error(f"{path}.{unknown[0]}", "clé inconnue")
+
+
+def _finite_number(value, path: str, *, minimum: float = 0.0, strict: bool = True) -> None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise _design_error(path, "nombre fini attendu")
+    if value < minimum or (strict and value == minimum):
+        qualifier = "strictement positif" if strict and minimum == 0 else f"supérieur à {minimum}"
+        raise _design_error(path, f"nombre {qualifier} attendu")
+
+
+def _length(value, path: str, *, allow_zero: bool = False) -> None:
+    if not isinstance(value, str) or not LENGTH_RE.fullmatch(value):
+        raise _design_error(path, "longueur absolue attendue (pt, mm, cm ou in)")
+    if not allow_zero and value == "0":
+        raise _design_error(path, "longueur strictement positive attendue")
+
+
+def _font(value, path: str) -> None:
+    values = value if isinstance(value, list) else [value]
+    if not values or any(not isinstance(item, str) or not item.strip() for item in values):
+        raise _design_error(path, "famille non vide ou liste de familles attendue")
+
+
+def _margin(value, path: str) -> None:
+    if isinstance(value, str):
+        _length(value, path, allow_zero=True)
+        return
+    value = _object(value, path)
+    _known_keys(value, frozenset({"x", "y", "top", "right", "bottom", "left"}), path)
+    for key, item in value.items():
+        _length(item, f"{path}.{key}", allow_zero=True)
+
+
+def _page(value, path: str, *, complete: bool = False) -> None:
+    value = _object(value, path)
+    _known_keys(value, frozenset({"width", "height", "margin"}), path)
+    for key in ("width", "height"):
+        if key in value:
+            _length(value[key], f"{path}.{key}")
+    if "margin" in value:
+        _margin(value["margin"], f"{path}.margin")
+    if complete:
+        for key in ("width", "height", "margin"):
+            if key not in value:
+                raise _design_error(f"{path}.{key}", "clé requise")
+
+
+def _length_mm(value: str) -> float:
+    match = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)(pt|mm|cm|in)", value)
+    assert match
+    return float(match[1]) * {"pt": 25.4 / 72, "mm": 1, "cm": 10, "in": 25.4}[match[2]]
+
+
+def _margins_mm(value, initial: list[float]) -> list[float]:
+    if isinstance(value, str):
+        return [_length_mm(value)] * 4
+    result = list(initial)
+    if "x" in value:
+        result[0] = result[1] = _length_mm(value["x"])
+    if "y" in value:
+        result[2] = result[3] = _length_mm(value["y"])
+    for index, key in enumerate(("left", "right", "top", "bottom")):
+        if key in value:
+            result[index] = _length_mm(value[key])
+    return result
+
+
+def _validate_usable_page(design: dict, path: str) -> None:
+    presets = {
+        "a4": (210, 297, [32, 32, 22, 23]), "a5": (148, 210, [16, 16, 15, 17]),
+        "a6": (105, 148, [9, 9, 11, 13]), "us-letter": (215.9, 279.4, [34, 34, 22, 23]),
+        "us-statement": (139.7, 215.9, [14, 14, 15, 17]),
+        "quarter-letter": (107.95, 139.7, [9, 9, 11, 13]),
+    }
+    paper = design.get("paper", "a4")
+    if isinstance(paper, str):
+        width, height, margins = presets[paper]
+    else:
+        width, height = _length_mm(paper["width"]), _length_mm(paper["height"])
+        margins = _margins_mm(paper["margin"], [0, 0, 0, 0])
+    page = design.get("overrides", {}).get("page", {})
+    width = _length_mm(page["width"]) if "width" in page else width
+    height = _length_mm(page["height"]) if "height" in page else height
+    margins = _margins_mm(page["margin"], margins) if "margin" in page else margins
+    if margins[0] + margins[1] >= width:
+        raise _design_error(f"{path}.overrides.page.margin", "marges horizontales sans largeur utile")
+    if margins[2] + margins[3] >= height:
+        raise _design_error(f"{path}.overrides.page.margin", "marges verticales sans hauteur utile")
+
+
+def validate_design_preferences(value: object, path: str = "design") -> dict:
+    """Validate and normalize the public JSON design contract without writing output."""
+    design = _object(value, path)
+    _known_keys(design, frozenset({"paper", "style", "overrides"}), path)
+    if "paper" in design:
+        paper = design["paper"]
+        if isinstance(paper, str):
+            if paper not in PAPER_PRESETS:
+                raise _design_error(f"{path}.paper", f"format inconnu {paper!r}")
+        else:
+            _page(paper, f"{path}.paper", complete=True)
+    if "style" in design and design["style"] not in STYLE_PRESETS:
+        raise _design_error(f"{path}.style", f"style inconnu {design['style']!r}")
+    overrides = _object(design.get("overrides", {}), f"{path}.overrides")
+    _known_keys(overrides, OVERRIDE_KEYS, f"{path}.overrides")
+    for key in ("density", "leading", "rule"):
+        if key in overrides:
+            _finite_number(overrides[key], f"{path}.overrides.{key}")
+    for key in ("ratio", "scale"):
+        if key in overrides:
+            _finite_number(overrides[key], f"{path}.overrides.{key}", minimum=1.0)
+    if "body" in overrides:
+        _length(overrides["body"], f"{path}.overrides.body")
+    if "fonts" in overrides:
+        fonts = _object(overrides["fonts"], f"{path}.overrides.fonts")
+        _known_keys(fonts, FONT_ROLES, f"{path}.overrides.fonts")
+        for key, item in fonts.items():
+            _font(item, f"{path}.overrides.fonts.{key}")
+    if "palette" in overrides:
+        palette = _object(overrides["palette"], f"{path}.overrides.palette")
+        _known_keys(palette, PALETTE_ROLES, f"{path}.overrides.palette")
+        for key, item in palette.items():
+            if not isinstance(item, str) or not COLOR_RE.fullmatch(item):
+                raise _design_error(f"{path}.overrides.palette.{key}", "couleur #RRGGBB attendue")
+    if "page" in overrides:
+        _page(overrides["page"], f"{path}.overrides.page")
+    if "media" in overrides:
+        media = _object(overrides["media"], f"{path}.overrides.media")
+        allowed = frozenset({"image-width", "diagram-width", "svg-current-color", "svg-font-family"})
+        _known_keys(media, allowed, f"{path}.overrides.media")
+        for key, item in media.items():
+            item_path = f"{path}.overrides.media.{key}"
+            if key.endswith("-width"):
+                try:
+                    percent = float(item[:-1]) if isinstance(item, str) and item.endswith("%") else math.nan
+                except ValueError:
+                    percent = math.nan
+                if not math.isfinite(percent) or not 0 < percent <= 100:
+                    raise _design_error(item_path, "pourcentage attendu dans ]0, 100]")
+            elif not isinstance(item, str):
+                raise _design_error(item_path, "chaîne attendue")
+    normalized = json.loads(json.dumps(design))
+    if "scale" in normalized.get("overrides", {}):
+        if "ratio" in normalized["overrides"]:
+            raise _design_error(f"{path}.overrides.scale", "incompatible avec overrides.ratio")
+        normalized["overrides"]["ratio"] = normalized["overrides"].pop("scale")
+    _validate_usable_page(normalized, path)
+    return normalized
+
+
+def load_design_preferences(path: Path | None, paper=None, style: str | None = None) -> dict:
+    value: object = {}
+    if path is not None:
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            raise _design_error("design", f"JSON mal formé ligne {exc.lineno}, colonne {exc.colno}") from exc
+    result = validate_design_preferences(value)
+    if paper is not None:
+        result["paper"] = paper
+    if style is not None:
+        result["style"] = style
+    return validate_design_preferences(result)
+
+
+def _typst_design_value(value, path: tuple[str, ...] = ()) -> str:
+    if isinstance(value, dict):
+        if not value:
+            return "(:)"
+        entries = [f"{key}: {_typst_design_value(item, (*path, key))}" for key, item in value.items()]
+        return "(" + ", ".join(entries) + ")"
+    if isinstance(value, list):
+        return "(" + ", ".join(_typst_design_value(v, path) for v in value) + ")"
+    if isinstance(value, str):
+        if path and path[-1] in {"body", "width", "height", "margin", "x", "y", "top", "right", "bottom", "left"} and LENGTH_RE.fullmatch(value):
+            return value
+        if path and path[-1].endswith("-width") and value.endswith("%"):
+            return value
+        if "palette" in path and COLOR_RE.fullmatch(value):
+            return f'rgb("{value}")'
+        return typst_str(value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    raise TypeError(f"Valeur de design non sérialisable : {value!r}")
 
 
 VOID_ELEMENTS = frozenset({
@@ -308,10 +527,14 @@ def parse_css_color(style: str) -> str:
     return "#cbd5e1"
 
 
-def normalize_and_extract_svg(svg_xml: str) -> tuple[str, list[str]]:
+def normalize_and_extract_svg(
+    svg_xml: str,
+    current_color: str = "#1e293b",
+    font_family: str = "Liberation Sans, DejaVu Sans, Libertinus Serif, sans-serif",
+) -> tuple[str, list[str]]:
     """Normalize SVG for Typst and group its labels by diagram element."""
     # Give currentColor an explicit value legible on a light background.
-    cleaned = re.sub(r"\bcurrentColor\b", "#1e293b", svg_xml)
+    cleaned = re.sub(r"\bcurrentColor\b", current_color, svg_xml)
     for attr in (
         "fillOpacity", "strokeOpacity", "strokeWidth", "strokeDasharray",
         "textAnchor", "fontSize", "fontWeight",
@@ -323,7 +546,7 @@ def normalize_and_extract_svg(svg_xml: str) -> tuple[str, list[str]]:
     cleaned = "\n".join(line.rstrip() for line in cleaned.splitlines())
     cleaned = re.sub(
         r'font-family="[^"]*"',
-        'font-family="Liberation Sans, DejaVu Sans, Libertinus Serif, sans-serif"',
+        f'font-family="{font_family}"',
         cleaned,
     )
 
@@ -409,10 +632,14 @@ class InlineRun:
 class ChatGptArchiver:
     """Render ChatGPT HTML conversation elements as Typst."""
 
-    def __init__(self, assets_dir: Path, assets_rel_prefix: str = "assets", strip_utm: bool = True) -> None:
+    def __init__(self, assets_dir: Path, assets_rel_prefix: str = "assets", strip_utm: bool = True,
+                 svg_current_color: str = "#1e293b",
+                 svg_font_family: str = "Liberation Sans, DejaVu Sans, Libertinus Serif, sans-serif") -> None:
         self.assets_dir = assets_dir
         self.assets_rel_prefix = assets_rel_prefix.rstrip("/")
         self.strip_utm = strip_utm
+        self.svg_current_color = svg_current_color
+        self.svg_font_family = svg_font_family
         self.references: list[tuple[str, str]] = []
         self._seen_urls: set[str] = set()
         self._turn_index = 0
@@ -605,7 +832,9 @@ class ChatGptArchiver:
         self._turn_asset_counter += 1
         self.assets_dir.mkdir(parents=True, exist_ok=True)
         filename = f"turn-{self._turn_index:02d}-diagram-{self._turn_asset_counter:02d}.svg"
-        cleaned_svg, extracted_texts = normalize_and_extract_svg(raw_svg)
+        cleaned_svg, extracted_texts = normalize_and_extract_svg(
+            raw_svg, self.svg_current_color, self.svg_font_family,
+        )
         (self.assets_dir / filename).write_text(cleaned_svg, encoding="utf-8")
         return f"{self.assets_rel_prefix}/{filename}", extracted_texts
 
@@ -1565,8 +1794,7 @@ def dil_tree(source: str, archiver: ChatGptArchiver, citations: dict) -> HtmlNod
     expanded = expand_dil(source)
     # Protect SVG markup and its literal comparison signs and asterisks during Markdown parsing.
     def store_svg(match):
-        normalized, _ = normalize_and_extract_svg(match[0])
-        return f'<img src="data:image/svg+xml,{urllib.parse.quote(normalized)}"/>'
+        return f'<img src="data:image/svg+xml,{urllib.parse.quote(match[0])}"/>'
 
     segments = re.split(r"(```[\s\S]*?```|`[^`\n]*`)", expanded)
     for i in range(0, len(segments), 2):
@@ -1714,10 +1942,15 @@ def convert_chatgpt_to_typst(
     captured_at: str | None = None,
     lang: str = "fr",
     template_source: Path | None = None,
+    design_source: Path | None = None,
     strip_utm: bool = True,
     conversation_id: str | None = None,
+    paper=None,
+    style: str | None = None,
+    design: Path | None = None,
 ) -> dict[str, object]:
     """Convert an OpenAI JSON export or ChatGPT HTML capture into a standalone Typst document."""
+    preferences = load_design_preferences(design, paper, style)
     conversation = None
     if html_path.suffix.lower() == ".json":
         conversation = read_openai_conversation(html_path, conversation_id)
@@ -1755,14 +1988,26 @@ def convert_chatgpt_to_typst(
     assets_rel = f"assets/{stem_slug}"
     assets_dir = out_dir / assets_rel
 
-    # Copy the presentation module next to the generated document.
+    # Copy both immutable presentation modules next to the generated document.
     if template_source is None:
         template_source = Path(__file__).resolve().parents[2] / "typst" / "chatgpt-conversation.typ"
+    if design_source is None:
+        design_source = Path(__file__).resolve().parents[2] / "typst" / "design.typ"
     local_template = out_dir / "chatgpt-conversation.typ"
     if template_source.is_file() and template_source.resolve() != local_template.resolve():
         shutil.copy2(template_source, local_template)
+    local_design = out_dir / "design.typ"
+    if design_source.is_file() and design_source.resolve() != local_design.resolve():
+        shutil.copy2(design_source, local_design)
 
-    archiver = ChatGptArchiver(assets_dir=assets_dir, assets_rel_prefix=assets_rel, strip_utm=strip_utm)
+    media = preferences.get("overrides", {}).get("media", {})
+    archiver = ChatGptArchiver(
+        assets_dir=assets_dir, assets_rel_prefix=assets_rel, strip_utm=strip_utm,
+        svg_current_color=media.get("svg-current-color", "#1e293b"),
+        svg_font_family=media.get(
+            "svg-font-family", "Liberation Sans, DejaVu Sans, Libertinus Serif, sans-serif"
+        ),
+    )
     turns = extract_json_turns(conversation, archiver) if conversation is not None else extract_conversation_turns(root, archiver)
     if not turns:
         raise ValueError(f"Aucun échange ChatGPT détecté dans {html_path}")
@@ -1774,7 +2019,20 @@ def convert_chatgpt_to_typst(
         "// Archived ChatGPT conversation — generated by chatgpt-conversation-to-typst.",
         "// Standalone descriptive archive: does not import commitment DSL annotations.",
         "",
-        '#import "chatgpt-conversation.typ": *',
+        '#import "chatgpt-conversation.typ": conversation',
+        "",
+        "#let (",
+        *[f"  {name}," for name in (
+            "archive-document", "user-prompt", "agent-activity", "agent-reasoning",
+            "source-pill", "status-badge", "callout-quote", "rich-card", "card-caption",
+            "card-divider", "content-divider", "spec-field", "split-row", "metric-bar",
+            "color-legend", "badge-cell", "archived-image", "svg-diagram",
+        )],
+        "  ..",
+        ") = conversation(" +
+        f"paper: {_typst_design_value(preferences.get('paper', 'a4'), ('paper',))}, " +
+        f"style: {_typst_design_value(preferences.get('style', 'archive'), ('style',))}, " +
+        f"overrides: {_typst_design_value(preferences.get('overrides', {}), ('overrides',))})",
         "",
         "#show: archive-document.with(",
         f"  title: {typst_str(effective_title)},",
@@ -1830,6 +2088,7 @@ def convert_chatgpt_to_typst(
         "title": effective_title,
         "output_typ": str(output_typ_path),
         "template_typ": str(local_template),
+        "design_typ": str(local_design),
         "turn_count": len(turns),
         "asset_count": archiver._asset_counter,
         "reference_count": len(archiver.references),
@@ -1856,6 +2115,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--source-url", help="URL de partage d’origine à consigner dans les métadonnées")
     parser.add_argument("--captured-at", help="Date de capture ISO (ex. 2026-12-01)")
     parser.add_argument("--lang", default="fr", help="Code langue Typst du document (défaut : fr)")
+    parser.add_argument("--paper", choices=sorted(PAPER_PRESETS), help="Format de page")
+    parser.add_argument("--style", choices=sorted(STYLE_PRESETS), help="Style de document")
+    parser.add_argument("--design", type=Path, help="Fichier JSON de préférences réutilisable")
     parser.add_argument("--keep-utm", action="store_true", help="Conserver les paramètres utm_* dans les URL")
     parser.add_argument("--compile-pdf", type=Path, help="Compiler optionnellement un PDF de vérification vers ce chemin")
     return parser
@@ -1887,6 +2149,9 @@ def main(argv: list[str] | None = None) -> int:
         lang=args.lang,
         strip_utm=not args.keep_utm,
         conversation_id=args.conversation_id,
+        paper=args.paper,
+        style=args.style,
+        design=args.design,
     )
 
     if args.compile_pdf:

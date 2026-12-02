@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Add six paper presets, three combinable styles, validated JSON design overrides, and editable generated preambles.
+- Split the reusable Typst design kernel from the ChatGPT conversation adapter while preserving the historical public components.
+
 ## 0.1.0-rc.1
 
 - Convert OpenAI JSON exports and SingleFile captures with the Rust CLI `chatgpt2typst` and the `convert` library function.

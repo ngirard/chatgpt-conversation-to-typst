@@ -1,4 +1,5 @@
 use crate::{
+    design::MediaPolicy,
     dom::Node,
     svg,
     text::{clean_url, escape, quote, re, words},
@@ -18,12 +19,14 @@ pub(crate) struct Archiver {
     pub assets: Vec<(PathBuf, Vec<u8>)>,
     turn: usize,
     diagram_count: usize,
+    media: MediaPolicy,
 }
 impl Archiver {
-    pub fn new(strip: bool, prefix: String) -> Self {
+    pub fn new(strip: bool, prefix: String, media: MediaPolicy) -> Self {
         Self {
             strip,
             prefix,
+            media,
             ..Self::default()
         }
     }
@@ -59,7 +62,7 @@ impl Archiver {
         }))
     }
     pub fn diagram(&mut self, raw: &str, cap: &str) -> Result<String> {
-        let (xml, labels) = svg::normalize(raw)?;
+        let (xml, labels) = self.normalize_svg(raw)?;
         self.diagram_count += 1;
         let name = format!(
             "{}/turn-{:02}-diagram-{:02}.svg",
@@ -77,6 +80,13 @@ impl Archiver {
         }
         lines.push(")".into());
         Ok(lines.join("\n"))
+    }
+    pub(crate) fn normalize_svg(&self, raw: &str) -> Result<(String, Vec<String>)> {
+        svg::normalize_with(
+            raw,
+            &self.media.svg_current_color,
+            &self.media.svg_font_family,
+        )
     }
     fn image(&mut self, n: &Node) -> Result<String> {
         if let Some(svg) = Self::decode_svg(n)? {
@@ -100,7 +110,7 @@ impl Archiver {
                 } else {
                     format!(", caption: [{}]", escape(alt))
                 };
-                return Ok(format!("#figure(image({}, width: 75%){cap})", quote(&name)));
+                return Ok(format!("#archived-image({}{cap})", quote(&name)));
             }
         }
         Ok(String::new())
@@ -135,7 +145,7 @@ impl Archiver {
             if card {
                 "#card-divider()"
             } else {
-                "#line(length: 100%, stroke: 0.4pt + rgb(\"cbd5e1\"))"
+                "#content-divider()"
             }
             .into()
         } else if d == "caption" {
