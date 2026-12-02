@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- Update direct dependencies and refresh the transitive dependency lockfile.
+
 ## 0.2.0
 
 - Add six paper presets, three combinable styles, validated JSON design overrides, and editable generated preambles.

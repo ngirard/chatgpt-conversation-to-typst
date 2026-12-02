@@ -1,6 +1,6 @@
 [package]
 name = "chatgpt-conversation-to-typst"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/ngirard/chatgpt-conversation-to-typst"
@@ -20,16 +20,16 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
-clap = { version = "4.5", features = ["derive"] }
-num-bigint = "0.4"
+clap = { version = "4.6", features = ["derive"] }
+num-bigint = "0.5"
 percent-encoding = "2"
 regex = "1"
 roxmltree = "0.21"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "arbitrary_precision"] }
 unicode-normalization = "0.1"
-web_atoms = "0.2"
+web_atoms = "0.3"
 
 typst-as-lib = { version = "0.18", optional = true, features = ["typst-kit-fonts", "typst-kit-embed-fonts"] }
 typst-pdf = { version = "0.15", optional = true }
