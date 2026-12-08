@@ -148,7 +148,7 @@ design file without changing the existing `Options` structure.
 | `src/render.rs`, `src/components.rs`, `src/inline.rs`, `src/svg.rs`, `src/text.rs` | Typst rendering, references, images and escaping |
 | `typst/design.typ` | Reusable page, typography, palette, and spacing kernel |
 | `typst/chatgpt-conversation.typ` | Conversation adapter and compatibility facade |
-| `reference/python/` | Executable specification and six reference tests |
+| `reference/python/` | Executable specification and reference tests |
 | `tests/fixtures/` | Synthetic three-turn conversation and SingleFile capture |
 | `scripts/compare-reference.sh` | Differential CLI tests against Python |
 
@@ -169,9 +169,15 @@ cargo test --locked --features pdf
 scripts/compare-reference.sh
 ```
 
-The golden tests compare every relative path and file byte. Differential tests also compare CLI summaries, design precedence, custom paper and media policy, option handling, and formatting edge cases. Any change to expected output must be demonstrated with the Python reference. Generate updated fixtures with Python and record the reason in the commit.
+The golden tests compare every relative path and file byte. Differential tests also compare CLI summaries, design precedence, custom paper and media policy, option handling, and formatting edge cases. Any change to expected output must be demonstrated with the Python reference. Follow the [archive parity skill](.agents/skills/verify-archive-parity/SKILL.md) to regenerate fixtures with Python and record the reason in the commit.
 
 Both fixtures are synthetic. The JSON fixture exercises three turns, five SVG assets, nested DIL, source resolution and branch filtering. Release archives contain the executable, this README and the MIT license.
+
+## Contributing
+
+In a source checkout, start with the [project skills in AGENTS.md](AGENTS.md#project-skills). Each skill is a guide you can read directly or invoke by name in a compatible coding agent. They cover conversion, Typst design, archive parity and maintaining the contributor guidance.
+
+Use a small synthetic example and an exact command to show a regression or propose a change. When a review uncovers a lesson that will help future contributors, follow the [guidance maintenance skill](.agents/skills/evolve-project-guidance/SKILL.md) to record it where the next human or agent can find and verify it.
 
 ## Release process
 
