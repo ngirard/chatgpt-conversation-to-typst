@@ -4,7 +4,14 @@ The [README](README.md) defines the public CLI and library behavior. The [Python
 
 ## Project skills
 
-Open the relevant `SKILL.md` before working on that part of the repository. In an agent that supports repository skills, you can invoke it by name. The same files work as guides for human contributors.
+The contributor skills below live in `.agents/skills/`. Open the relevant
+`SKILL.md` before working on that part of the repository. In an agent that
+supports repository skills, you can invoke it by name. The same files work as
+guides for human contributors.
+
+The separately [installable user skills](README.md#agent-skills) live in
+`skills/`. They cover using the released converter and editing its output,
+not changing the converter. Keep them usable outside a source checkout.
 
 | If you are working on | Skill |
 | --- | --- |

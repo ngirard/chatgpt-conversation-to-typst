@@ -22,4 +22,10 @@ Update the current source of guidance and link to it from other entry points if 
 
 Leave a reviewable diff with the observed problem, the agreed behavior and its rationale. Give the next contributor the relevant commit or files, the commands actually run and their outcomes, and any open decision or unverified case that affects the next step. A link to a synthetic case, a parity difference, or the relevant page of a rendered specimen makes the handoff actionable.
 
-When commits are requested, group changes by decision. Keep implementation, its reference update and the goldens together when they express one behavior and are needed to pass the same checks. Give an independent guidance change its own commit. For a new or renamed skill, check the folder name and frontmatter, route to it from `AGENTS.md`, and verify its links and commands on a realistic task.
+When commits are requested, group changes by decision. Keep implementation, its reference update and the goldens together when they express one behavior and are needed to pass the same checks. Give an independent guidance change its own commit.
+
+For a new or renamed skill, check the folder name and frontmatter and verify
+its links and commands on a realistic task. Route contributor skills from
+[`AGENTS.md`](../../../AGENTS.md#project-skills). List installable user skills
+in the [README](../../../README.md#agent-skills) and verify them from a
+directory outside the source checkout.

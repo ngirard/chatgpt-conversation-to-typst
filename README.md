@@ -28,6 +28,47 @@ tar -xzf "$archive"
 
 On Windows, extract the ZIP and run `chatgpt2typst.exe`. Release builds include PDF export and Typst’s bundled fonts. To build from a checkout, use `cargo install --locked --path . --features pdf`. Omit `--features pdf` for a smaller converter that produces Typst source and assets.
 
+### Agent skills
+
+The optional skills in [`skills/`](skills/) help an agent use the installed
+converter. They do not install the executable or require a source checkout
+to run. The skills in [`.agents/skills/`](.agents/skills/) are for contributors
+working on this repository; do not include them in a user installation.
+
+| Skill | Use it to |
+| --- | --- |
+| [`chatgpt2typst-convert`](skills/chatgpt2typst-convert/SKILL.md) | Turn a JSON export or a SingleFile capture into a portable Typst archive or PDF |
+| [`chatgpt2typst-design`](skills/chatgpt2typst-design/SKILL.md) | Customize the paper, typography, colors, or layout of a new or existing archive |
+
+For a manual install, copy the desired skill directory, including its
+`SKILL.md`, into your agent's skills directory (for example,
+`~/.agents/skills/` for Codex or `~/.claude/skills/` for Claude Code). Then
+ask the agent to use the skill by name.
+
+With [pollen](https://github.com/groupbees/pollen), first list the public skills
+and get the commit to pin:
+
+```sh
+pollen show https://github.com/ngirard/chatgpt-conversation-to-typst.git \
+  --revision main --path skills
+```
+
+Add this entry under `repos` in your user-level `pollen.yaml` (normally in
+`~/.config/pollen/`). For a new config, use this complete example:
+
+```yaml
+version: 2
+repos:
+  - repo: https://github.com/ngirard/chatgpt-conversation-to-typst.git
+    revision: REPLACE_WITH_COMMIT_SHA
+    skills:
+      - path: skills
+```
+
+Replace the placeholder with the commit shown by pollen and run
+`pollen update -g`. To install just one skill, use its directory instead,
+for example `path: skills/chatgpt2typst-convert`.
+
 ## Usage
 
 ```sh
