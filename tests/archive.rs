@@ -186,6 +186,38 @@ fn rejects_expressions_and_missing_citations() {
     )
 }
 #[test]
+fn genui_citations_resolve_without_interpreting_json_as_dil() {
+    let marker = "\u{e200}genui\u{e202}{\"citation\":{\"ref\":\"turn42search0\"}}\u{e201}";
+    let mut v = sample();
+    v["mapping"]["final"]["message"]["content"]["parts"] =
+        json!([format!("Before {marker}{marker} after {{1+2}}.")]);
+    let text = run(&v, None).unwrap();
+    assert_eq!(text.matches("#source-pill(\"example.org\"").count(), 2);
+    assert!(text.contains("after 3."));
+    assert!(!text.contains('\u{e200}'));
+    assert!(text.contains("https://example.org/source0?id=0"));
+
+    v["mapping"]["tool"]["message"]["metadata"] = json!({});
+    assert!(
+        run(&v, None)
+            .unwrap_err()
+            .to_string()
+            .contains("Source ChatGPT non résolue")
+    );
+    for source in [
+        "\u{e200}genui\u{e202}{}",
+        "\u{e200}genui\u{e202}not json\u{e201}",
+        "\u{e200}genui\u{e202}{}\u{e201}",
+        "\u{e200}genui\u{e202}{\"citation\":{\"ref\":[]}}\u{e201}",
+    ] {
+        assert!(expand_dil(source).is_err(), "{source}");
+    }
+    for code in [format!("`{marker}`"), format!("```text\n{marker}\n```")] {
+        assert_eq!(expand_dil(&code).unwrap(), code);
+    }
+}
+
+#[test]
 fn archived_diagrams_and_extracted_labels() {
     let f = fixture("synthetic").join("expected");
     let document = fs::read_to_string(f.join("comparaison-synthetique.typ")).unwrap();

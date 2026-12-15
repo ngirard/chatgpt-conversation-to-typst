@@ -467,6 +467,7 @@ fn brace(source: &str) -> Result<usize> {
 #[derive(Clone, Copy)]
 enum Part<'a> {
     Text(&'a str),
+    Genui(&'a str),
     Expr(&'a str),
 }
 pub fn expand_dil(mut source: &str) -> Result<String> {
@@ -483,11 +484,22 @@ pub fn expand_dil(mut source: &str) -> Result<String> {
                 .context("Bloc de code Markdown non fermé.")?
                 + 2 * fence.len();
             (Part::Text(&source[..end]), end)
+        } else if let Some(payload) = source.strip_prefix("\u{e200}genui\u{e202}") {
+            let end = payload
+                .find('\u{e201}')
+                .context("Marqueur GenUI non fermé.")?;
+            (
+                Part::Genui(&payload[..end]),
+                source.len() - payload.len() + end + '\u{e201}'.len_utf8(),
+            )
         } else if source.starts_with('{') {
             let end = brace(source)?;
             (Part::Expr(source[1..end - 1].trim()), end)
         } else {
-            let end = source.find(['{', '`']).unwrap_or(source.len());
+            let end = source
+                .find(['{', '`'])
+                .unwrap_or(source.len())
+                .min(source.find("\u{e200}genui\u{e202}").unwrap_or(source.len()));
             (Part::Text(&source[..end]), end)
         };
         parts.push(part);
@@ -518,6 +530,17 @@ fn render(
         };
         match parts[i] {
             Part::Text(t) => append(t)?,
+            Part::Genui(payload) => {
+                let value: V = serde_json::from_str(payload).context("Citation GenUI invalide.")?;
+                let reference = value["citation"]["ref"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .context("Référence de citation GenUI absente ou invalide.")?;
+                append(&format!(
+                    "<cite refs=\"{}\"/>",
+                    html(&json!([reference]).to_string(), true)
+                ))?
+            }
             Part::Expr(t) if t.starts_with("#each ") || t.starts_with("#if ") => {
                 let mut nesting = 1;
                 let mut end = i + 1;

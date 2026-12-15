@@ -1606,13 +1606,21 @@ def expand_dil(source: str) -> str:
             end += len(fence)
             parts.append(("text", source[pos:end]))
             pos = end
+        elif source.startswith("\ue200genui\ue202", pos):
+            start = pos + len("\ue200genui\ue202")
+            end = source.find("\ue201", start)
+            if end < 0:
+                raise ValueError("Marqueur GenUI non fermé.")
+            parts.append(("genui", source[start:end]))
+            pos = end + 1
         elif source[pos] == "{":
             end = _brace_end(source, pos)
             parts.append(("expr", source[pos + 1:end - 1].strip()))
             pos = end
         else:
             end = pos + 1
-            while end < len(source) and source[end] not in "{`":
+            while (end < len(source) and source[end] not in "{`"
+                   and not source.startswith("\ue200genui\ue202", end)):
                 end += 1
             parts.append(("text", source[pos:end]))
             pos = end
@@ -1639,6 +1647,13 @@ def expand_dil(source: str) -> str:
             kind, text = parts[idx]
             if kind == "text":
                 append(text)
+            elif kind == "genui":
+                value = json.loads(text)
+                citation = value.get("citation") if isinstance(value, dict) else None
+                reference = citation.get("ref") if isinstance(citation, dict) else None
+                if not isinstance(reference, str) or not reference:
+                    raise ValueError("Référence de citation GenUI absente ou invalide.")
+                append(f'<cite refs="{escape(json.dumps([reference]), quote=True)}"/>')
             elif text.startswith(("#each ", "#if ")):
                 nesting = 1
                 end = idx + 1

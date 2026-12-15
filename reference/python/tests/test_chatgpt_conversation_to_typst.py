@@ -386,6 +386,36 @@ class TestChatGptArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "parent absent"):
                 convert_chatgpt_to_typst(source, Path(tmp) / "out.typ")
 
+    def test_genui_citations(self):
+        marker = '\ue200genui\ue202{"citation":{"ref":"turn42search0"}}\ue201'
+        with tempfile.TemporaryDirectory() as tmp:
+            conversation = sample_conversation()
+            conversation["mapping"]["final"]["message"]["content"]["parts"] = [
+                f"Before {marker}{marker} after {{1+2}}."
+            ]
+            source, output = Path(tmp) / "export.json", Path(tmp) / "out.typ"
+            source.write_text(json.dumps(conversation), encoding="utf-8")
+            convert_chatgpt_to_typst(source, output)
+            text = output.read_text(encoding="utf-8")
+            self.assertEqual(text.count('#source-pill("example.org"'), 2)
+            self.assertIn("after 3.", text)
+            self.assertNotIn("\ue200", text)
+            self.assertIn("https://example.org/source0?id=0", text)
+            conversation["mapping"]["tool"]["message"]["metadata"] = {}
+            source.write_text(json.dumps(conversation), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Source ChatGPT non résolue"):
+                convert_chatgpt_to_typst(source, output)
+        for source in (
+            '\ue200genui\ue202{}',
+            '\ue200genui\ue202not json\ue201',
+            '\ue200genui\ue202{}\ue201',
+            '\ue200genui\ue202{"citation":{"ref":[]}}\ue201',
+        ):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                expand_dil(source)
+        for code in (f"`{marker}`", f"```text\n{marker}\n```"):
+            self.assertEqual(expand_dil(code), code)
+
     def test_dil_rejects_unsupported_expressions_and_unresolved_sources(self):
         for source in ('{__import__("os")}', '{x.__class__}', '{[1]*1000000000}',
                        '{#each [1] as i}sans fin', '{#if true}sans fin', '{1e1000}'):

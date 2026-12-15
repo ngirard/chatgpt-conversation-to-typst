@@ -85,6 +85,9 @@ def main():
         }), encoding="utf-8")
         case("Custom paper dictionary", args=["--design", str(custom)])
         case("Object key order", "{#each [{z:1,a:{k:2,b:3},m:[2,1]}] as item}{item}{/each}")
+        marker = '\ue200genui\ue202{"citation":{"ref":"turn42search0"}}\ue201'
+        case("GenUI citations and literal code", f"Before {marker}{marker} after {{1+2}}.\n\n"
+             f"`{marker}`\n\n```text\n{marker}\n```")
         case("Numbers and timestamps", "{#each [{x:7,w:300}] as n}{n.x+n.w/2} {157.0} {1/100000} {1/3} {9007199254740993-9007199254740992} {123456789012345678901234567890} {[-2.0,1.5]}{/each}", time=1795982914.9999998)
         case("Unicode normalization and heading truncation", prompt="> Cité\n\n" + "é😀e\u0301漢 " * 33,
              title="Été ﬃ ﬁ Ａ 東京 ß — " + "x" * 75)

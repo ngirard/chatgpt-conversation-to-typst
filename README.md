@@ -87,6 +87,11 @@ For JSON exports, `--conversation-id` selects one conversation if the export con
 
 The CLI help and project documentation are in English. The historical French conversion summary and diagnostics match the reference implementation. The document language defaults to French. Use `--lang en` for English turn and prompt labels.
 
+GenUI citation markers (`\uE200genui\uE202{"citation":{"ref":"…"}}\uE201`)
+become source pills resolved from the conversation's search results before their
+JSON can be interpreted as DIL. Invalid markers and unresolved references fail
+explicitly; markers inside Markdown code remain literal.
+
 ## Document design
 
 Paper and presentation style are independent. `--paper` accepts `a4`, `a5`,
