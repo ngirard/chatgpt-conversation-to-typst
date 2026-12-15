@@ -366,7 +366,7 @@ impl<'a> Parser<'a> {
                 s.push_str(&body[last..]);
                 V::String(s)
             }
-            t if t.as_bytes()[0].is_ascii_digit() => {
+            t if t.as_bytes()[0].is_ascii_digit() || t.starts_with('.') && t.len() > 1 => {
                 if t.contains('.') {
                     let n = t.parse::<f64>()?;
                     ensure!(n.is_finite(), "Nombre DIL hors limites.");
@@ -419,7 +419,7 @@ fn eval(source: &str, scope: &Map<String, V>, depth: usize) -> Result<V> {
     let mut tokens = Vec::new();
     let mut tail = source.trim();
     while !tail.is_empty() {
-        let m=re!(r#"^(?:[0-9]+(?:\.[0-9]+)?|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[A-Za-z_][\p{L}\p{N}_]*|===|!==|<=|>=|&&|\|\||[+\-*/%<>()\[\]{},.?:!])"#).find(tail).context("Expression DIL non prise en charge.")?;
+        let m=re!(r#"^(?:(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[A-Za-z_][\p{L}\p{N}_]*|===|!==|<=|>=|&&|\|\||[+\-*/%<>()\[\]{},.?:!])"#).find(tail).context("Expression DIL non prise en charge.")?;
         tokens.push(m.as_str());
         tail = tail[m.end()..].trim_start()
     }

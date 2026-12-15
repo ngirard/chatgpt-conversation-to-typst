@@ -186,6 +186,16 @@ fn rejects_expressions_and_missing_citations() {
     )
 }
 #[test]
+fn leading_dot_decimals_preserve_field_access() {
+    let source = "{#each [{nested:{value:.5}},{nested:{value:1.5}}] as item,i}\
+                  {i===0?.09:.06} {item.nested.value + -.25} {/each}";
+    assert_eq!(expand_dil(source).unwrap(), "0.09 0.25 0.06 1.25 ");
+    for source in ["{.}", "{..09}", "{1.2.3}", "{.foo}"] {
+        assert!(expand_dil(source).is_err(), "{source}");
+    }
+}
+
+#[test]
 fn genui_citations_resolve_without_interpreting_json_as_dil() {
     let marker = "\u{e200}genui\u{e202}{\"citation\":{\"ref\":\"turn42search0\"}}\u{e201}";
     let mut v = sample();

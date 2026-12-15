@@ -386,6 +386,14 @@ class TestChatGptArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "parent absent"):
                 convert_chatgpt_to_typst(source, Path(tmp) / "out.typ")
 
+    def test_leading_dot_decimals_preserve_field_access(self):
+        source = ("{#each [{nested:{value:.5}},{nested:{value:1.5}}] as item,i}"
+                  "{i===0?.09:.06} {item.nested.value + -.25} {/each}")
+        self.assertEqual(expand_dil(source), "0.09 0.25 0.06 1.25 ")
+        for source in ("{.}", "{..09}", "{1.2.3}", "{.foo}"):
+            with self.subTest(source=source), self.assertRaises(ValueError):
+                expand_dil(source)
+
     def test_genui_citations(self):
         marker = '\ue200genui\ue202{"citation":{"ref":"turn42search0"}}\ue201'
         with tempfile.TemporaryDirectory() as tmp:

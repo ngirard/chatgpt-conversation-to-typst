@@ -1425,7 +1425,7 @@ class DilExpression:
     """Evaluate DIL literals, fields, arithmetic and ternary expressions."""
 
     TOKEN = re.compile(
-        r"""\s*(?:(\d+(?:\.\d+)?)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|"""
+        r"""\s*(?:((?:\d+(?:\.\d+)?|\.\d+))|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`)|"""
         r"""([A-Za-z_]\w*)|(===|!==|<=|>=|&&|\|\||[+\-*/%<>()\[\]{},.?:!]))"""
     )
     PRECEDENCE = {"||": 1, "&&": 2, "===": 3, "!==": 3, "<": 4, ">": 4,
@@ -1501,7 +1501,7 @@ class DilExpression:
                 lambda m: dil_string(DilExpression(m[1], self.scope).parse()),
                 token[1:-1],
             )
-        elif token[0].isdigit():
+        elif token[0].isdigit() or (token.startswith(".") and len(token) > 1):
             left = float(token) if "." in token else int(token)
         elif token in {"true", "false", "null"}:
             left = {"true": True, "false": False, "null": None}[token]

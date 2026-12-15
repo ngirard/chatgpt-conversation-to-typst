@@ -92,6 +92,9 @@ become source pills resolved from the conversation's search results before their
 JSON can be interpreted as DIL. Invalid markers and unresolved references fail
 explicitly; markers inside Markdown code remain literal.
 
+DIL numbers accept leading-dot decimals such as `.09`, including in ternary
+expressions (`i===4?.09:.06`); object field access such as `item.value` is unchanged.
+
 ## Document design
 
 Paper and presentation style are independent. `--paper` accepts `a4`, `a5`,

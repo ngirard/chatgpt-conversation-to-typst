@@ -85,6 +85,9 @@ def main():
         }), encoding="utf-8")
         case("Custom paper dictionary", args=["--design", str(custom)])
         case("Object key order", "{#each [{z:1,a:{k:2,b:3},m:[2,1]}] as item}{item}{/each}")
+        case("Leading-dot decimals and fields",
+             "{#each [{nested:{value:.5}},{nested:{value:1.5}}] as item,i}"
+             "{i===0?.09:.06} {item.nested.value + -.25} {/each}")
         marker = '\ue200genui\ue202{"citation":{"ref":"turn42search0"}}\ue201'
         case("GenUI citations and literal code", f"Before {marker}{marker} after {{1+2}}.\n\n"
              f"`{marker}`\n\n```text\n{marker}\n```")
