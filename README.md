@@ -94,6 +94,11 @@ explicitly; markers inside Markdown code remain literal.
 
 DIL numbers accept leading-dot decimals such as `.09`, including in ternary
 expressions (`i===4?.09:.06`); object field access such as `item.value` is unchanged.
+For repetition, `{#each Array.from({length:5}) as item,i}…{/each}` creates
+five empty (`null`) items and indices 0 through 4. This restricted intrinsic
+accepts only an object with a single `length` field, an integer from 0 to 1000,
+and shares the evaluator's work limits. It does not execute JavaScript or accept
+callbacks, other array methods, or arbitrary function calls.
 
 ## Document design
 

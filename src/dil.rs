@@ -351,6 +351,23 @@ impl<'a> Parser<'a> {
             "true" => V::Bool(true),
             "false" => V::Bool(false),
             "null" => V::Null,
+            "Array" if !self.scope.contains_key("Array") => {
+                self.expect(".")?;
+                self.expect("from")?;
+                self.expect("(")?;
+                let argument = self.expr(0, depth + 1)?;
+                self.expect(")")?;
+                let length = argument
+                    .as_object()
+                    .filter(|o| o.len() == 1)
+                    .and_then(|o| o.get("length"))
+                    .and_then(V::as_u64)
+                    .filter(|&n| n <= 1000)
+                    .context("Array.from DIL exige un objet length entier entre 0 et 1000.")?;
+                self.copied += length as usize + 1;
+                ensure!(self.copied <= 2_000_000, "Expression DIL trop volumineuse.");
+                V::Array(vec![V::Null; length as usize])
+            }
             t if t.starts_with(['\'', '"']) => V::String(literal(t)?),
             t if t.starts_with('`') => {
                 let body = &t[1..t.len() - 1];

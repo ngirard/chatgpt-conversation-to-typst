@@ -89,6 +89,11 @@ def main():
              "{#each [{nested:{value:.5}},{nested:{value:1.5}}] as item,i}"
              "{i===0?.09:.06} {item.nested.value + -.25} {/each}")
         marker = '\ue200genui\ue202{"citation":{"ref":"turn42search0"}}\ue201'
+        case("Bounded Array.from, decimals, SVG and GenUI citations",
+             '<svg viewBox="0 0 100 20">{#each Array.from({length:5}) as item,i}'
+             '<rect x={i*20} y="0" width="18" height="20" fillOpacity={i===4?.09:.06}/>'
+             '<text x={i*20} y="12">Item {i}</text>{/each}</svg>\n\n'
+             f"Source {marker}")
         case("GenUI citations and literal code", f"Before {marker}{marker} after {{1+2}}.\n\n"
              f"`{marker}`\n\n```text\n{marker}\n```")
         case("Numbers and timestamps", "{#each [{x:7,w:300}] as n}{n.x+n.w/2} {157.0} {1/100000} {1/3} {9007199254740993-9007199254740992} {123456789012345678901234567890} {[-2.0,1.5]}{/each}", time=1795982914.9999998)

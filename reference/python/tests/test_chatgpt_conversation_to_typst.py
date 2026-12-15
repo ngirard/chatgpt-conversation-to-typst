@@ -386,6 +386,28 @@ class TestChatGptArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "parent absent"):
                 convert_chatgpt_to_typst(source, Path(tmp) / "out.typ")
 
+    def test_bounded_array_from(self):
+        self.assertEqual(expand_dil(
+            "{#each Array.from({length:5}) as item,i}{i}:{item===null};{/each}"
+        ), "0:True;1:True;2:True;3:True;4:True;")
+        for length in (0, 1000):
+            self.assertEqual(expand_dil(
+                f"{{#each Array.from({{length:{length}}}) as item}}x{{/each}}"
+            ), "x" * length)
+        self.assertEqual(expand_dil(
+            "{#each [{length:2}] as config}{#each Array.from(config) as item,i}{i}{/each}{/each}"
+        ), "01")
+        for expression in (
+            "Array.from({length:1001})", "Array.from({length:99999999999999999999999})",
+            "Array.from({length:-1})", "Array.from({length:1.5})",
+            "Array.from({length:true})", 'Array.from({length:"5"})',
+            "Array.from({})", "Array.from({length:5,extra:1})",
+            "Array.from([1,2])", "Array.from({length:5},callback)",
+            "Array.of(5)", "Array.from({length:5}).map(callback)",
+        ):
+            with self.subTest(expression=expression), self.assertRaises(ValueError):
+                expand_dil("{" + expression + "}")
+
     def test_leading_dot_decimals_preserve_field_access(self):
         source = ("{#each [{nested:{value:.5}},{nested:{value:1.5}}] as item,i}"
                   "{i===0?.09:.06} {item.nested.value + -.25} {/each}")

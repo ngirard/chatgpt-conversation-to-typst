@@ -1445,6 +1445,7 @@ class DilExpression:
         self.pos = 0
         self.scope = scope
         self.depth = 0
+        self.generated = 0
 
     def peek(self) -> str:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else ""
@@ -1505,6 +1506,20 @@ class DilExpression:
             left = float(token) if "." in token else int(token)
         elif token in {"true", "false", "null"}:
             left = {"true": True, "false": False, "null": None}[token]
+        elif token == "Array" and token not in self.scope:
+            self.take(".")
+            self.take("from")
+            self.take("(")
+            argument = self.expression()
+            self.take(")")
+            length = argument.get("length") if isinstance(argument, dict) else None
+            if (not isinstance(argument, dict) or set(argument) != {"length"}
+                    or type(length) is not int or not 0 <= length <= 1000):
+                raise ValueError("Array.from DIL exige un objet length entier entre 0 et 1000.")
+            self.generated += length + 1
+            if self.generated > 2_000_000:
+                raise ValueError("Expression DIL trop volumineuse.")
+            left = [None] * length
         elif token in self.scope:
             left = self.scope[token]
         else:

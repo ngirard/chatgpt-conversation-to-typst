@@ -186,6 +186,97 @@ fn rejects_expressions_and_missing_citations() {
     )
 }
 #[test]
+fn bounded_array_from_supports_repetition_without_javascript() {
+    assert_eq!(
+        expand_dil("{#each Array.from({length:5}) as item,i}{i}:{item===null};{/each}").unwrap(),
+        "0:True;1:True;2:True;3:True;4:True;"
+    );
+    assert_eq!(
+        expand_dil("{#each Array.from({length:0}) as item}x{/each}").unwrap(),
+        ""
+    );
+    assert_eq!(
+        expand_dil("{#each Array.from({length:1000}) as item}x{/each}")
+            .unwrap()
+            .len(),
+        1000
+    );
+    assert_eq!(
+        expand_dil(
+            "{#each [{length:2}] as config}{#each Array.from(config) as item,i}{i}{/each}{/each}"
+        )
+        .unwrap(),
+        "01"
+    );
+    for expression in [
+        "Array.from({length:1001})",
+        "Array.from({length:99999999999999999999999})",
+        "Array.from({length:-1})",
+        "Array.from({length:1.5})",
+        "Array.from({length:true})",
+        "Array.from({length:\"5\"})",
+        "Array.from({})",
+        "Array.from({length:5,extra:1})",
+        "Array.from([1,2])",
+        "Array.from({length:5},callback)",
+        "Array.of(5)",
+        "Array.from({length:5}).map(callback)",
+    ] {
+        assert!(
+            expand_dil(&format!("{{{expression}}}")).is_err(),
+            "{expression}"
+        );
+    }
+}
+
+#[test]
+fn genui_and_repeated_decimal_svg_archive() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("export.json");
+    let mut value = sample();
+    value["current_node"] = json!("final");
+    value["mapping"]["final"]["message"]["content"]["parts"] = json!([concat!(
+        "<svg viewBox=\"0 0 100 20\">{#each Array.from({length:5}) as item,i}",
+        "<rect x={i*20} y=\"0\" width=\"18\" height=\"20\" fillOpacity={i===4?.09:.06}/>",
+        "<text x={i*20} y=\"12\">Item {i}</text>{/each}</svg>\n\n",
+        "Source \u{e200}genui\u{e202}{\"citation\":{\"ref\":\"turn42search0\"}}\u{e201}"
+    )]);
+    fs::write(&source, serde_json::to_vec(&value).unwrap()).unwrap();
+    let summary = convert(
+        &source,
+        &dir.path().join("out.typ"),
+        &Options {
+            compile_pdf: cfg!(feature = "pdf").then(|| dir.path().join("out.pdf")),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let document = fs::read_to_string(summary.output).unwrap();
+    assert!(document.contains("#source-pill(\"example.org\""));
+    for i in 0..5 {
+        assert!(document.contains(&format!("Item {i}")));
+    }
+    let svg = fs::read_to_string(dir.path().join("assets/out/turn-01-diagram-01.svg")).unwrap();
+    let xml = roxmltree::Document::parse(&svg).unwrap();
+    let rectangles = xml
+        .descendants()
+        .filter(|n| n.tag_name().name() == "rect")
+        .collect::<Vec<_>>();
+    assert_eq!(rectangles.len(), 5);
+    for (i, rectangle) in rectangles.iter().enumerate() {
+        assert_eq!(
+            rectangle.attribute("x"),
+            Some((i * 20).to_string().as_str())
+        );
+        assert_eq!(
+            rectangle.attribute("fill-opacity"),
+            Some(if i == 4 { "0.09" } else { "0.06" })
+        );
+    }
+    assert!(!svg.contains('{'));
+}
+
+#[test]
 fn leading_dot_decimals_preserve_field_access() {
     let source = "{#each [{nested:{value:.5}},{nested:{value:1.5}}] as item,i}\
                   {i===0?.09:.06} {item.nested.value + -.25} {/each}";
