@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- Resolve GenUI citation markers as source pills without interpreting their JSON as DIL; preserve literal code and report invalid or unresolved references.
+- Accept leading-dot decimal literals such as `.09` in DIL arithmetic and ternary expressions without changing object field access.
+- Support bounded `Array.from({length:5})` repetition with 0-1000 null items, allocation limits, and no JavaScript execution or callbacks.
+- Keep the Python reference aligned and add regression coverage for citations, numeric parsing, repetition, SVG assets, extracted labels, and PDF compilation.
+
 ## 0.2.1
 
 - Update direct dependencies and refresh the transitive dependency lockfile.
