@@ -83,7 +83,7 @@ chatgpt2typst export.json -o archive/ --design preferences.json
 
 A directory output derives the document filename from the title. Use `--subtitle` for an optional subtitle and `--keep-utm` to retain tracking parameters. For reproducible output, set `--captured-at`. Otherwise the converter uses the SingleFile metadata, the filename date or the local date, in that order. PDF compilation fails on any Typst warning.
 
-For JSON exports, `--conversation-id` selects one conversation if the export contains several. The converter follows parent pointers from `current_node`, resolves citations from tool results and renders the visible replies. For SingleFile captures, it reads turns inside `<main>` and recognizes older conversation-turn markup. The bounded DIL evaluator expands templates, arithmetic, field access and conditionals. Conversion runs offline.
+For JSON exports, `--conversation-id` selects one conversation if the export contains several. The converter follows parent pointers from `current_node`, resolves citations from tool results and renders the visible replies. It also archives text prompts with no visible final reply. For SingleFile captures, it reads turns inside `<main>` and recognizes older conversation-turn markup. The bounded DIL evaluator expands templates, arithmetic, field access and conditionals. Conversion runs offline.
 
 The CLI help and project documentation are in English. The historical French conversion summary and diagnostics match the reference implementation. The document language defaults to French. Use `--lang en` for English turn and prompt labels.
 

@@ -158,11 +158,6 @@ pub fn turns(v: &V, archive: &mut Archiver) -> Result<Vec<Turn>> {
                 _ => (),
             }
         }
-        ensure!(
-            !responses.is_empty(),
-            "Échange JSON {} sans réponse finale.",
-            i + 1
-        );
         turns.push(Turn {
             prompt: prompt_typ,
             plain: crate::text::lines(&prompt)

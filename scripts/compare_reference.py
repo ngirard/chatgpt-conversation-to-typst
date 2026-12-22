@@ -64,6 +64,10 @@ def main():
             compare(binary, source, "sortie", [*date, *args], name)
 
         case("Python synthetic JSON sample", args=["--keep-utm", "--conversation-id", "conversation-test"])
+        unanswered = sample_conversation()
+        unanswered["mapping"]["final"]["message"]["metadata"]["is_thinking_preamble_message"] = True
+        source.write_text(json.dumps(unanswered), encoding="utf-8")
+        compare(binary, source, "sortie", date, "JSON prompt without a visible final reply")
         design = Path(temp) / "preferences.json"
         design.write_text(json.dumps({
             "paper": "a5", "style": "lecture",

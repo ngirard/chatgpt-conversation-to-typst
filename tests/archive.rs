@@ -115,6 +115,24 @@ fn active_branch_rich_content() {
     }
 }
 #[test]
+fn archives_unanswered_prompts_before_and_after_a_complete_turn() {
+    let mut value = sample();
+    value["mapping"]["final"]["message"]["metadata"]["is_thinking_preamble_message"] = json!(true);
+    value["mapping"]["user"]["message"]["content"]["parts"] = json!(["Unanswered first prompt"]);
+    value["mapping"]["user3"]["message"]["content"]["parts"] = json!(["Unanswered last prompt"]);
+    value["mapping"]["final2"]["message"]["content"]["parts"] = json!(["Visible middle reply"]);
+    value["current_node"] = json!("user3");
+
+    let document = run(&value, None).unwrap();
+    assert!(document.contains("turn-count: 3"));
+    let first = document.find("Unanswered first prompt").unwrap();
+    let middle = document.find("Visible middle reply").unwrap();
+    let last = document.find("Unanswered last prompt").unwrap();
+    assert!(first < middle && middle < last);
+    assert!(!document.contains("Une réponse complète"));
+    assert!(!document.contains("PRÉAMBULE"));
+}
+#[test]
 fn rich_singlefile_excludes_sidebar() {
     let s = golden("singlefile", "spec-synthesis.typ");
     for absent in [

@@ -1957,8 +1957,6 @@ def extract_json_turns(conversation: dict, archiver: ChatGptArchiver) -> list[Ex
             elif content["content_type"] == "text":
                 text = "\n".join(content["parts"])
                 responses.append(_render_assistant_node(dil_tree(text, archiver, citations), archiver))
-        if not responses:
-            raise ValueError(f"Échange JSON {index} sans réponse finale.")
         non_quotes = "\n".join(line for line in prompt.splitlines() if not line.lstrip().startswith(">"))
         turns.append(ExtractedTurn(index, iso_timestamp(messages[0].get("create_time")),
                                    prompt_typst, non_quotes, activity, None, "\n\n".join(responses)))
