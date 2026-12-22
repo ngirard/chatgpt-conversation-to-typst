@@ -440,6 +440,10 @@ class TestChatGptArchive(unittest.TestCase):
             '\ue200genui\ue202not json\ue201',
             '\ue200genui\ue202{}\ue201',
             '\ue200genui\ue202{"citation":{"ref":[]}}\ue201',
+            '\ue200genui\ue202{"citation":{"refs":"turn42search0"}}\ue201',
+            '\ue200genui\ue202{"citation":{"refs":[]}}\ue201',
+            '\ue200genui\ue202{"citation":{"refs":["turn42search0",false]}}\ue201',
+            '\ue200genui\ue202{"citation":{"refs":[""]}}\ue201',
         ):
             with self.subTest(source=source), self.assertRaises(ValueError):
                 expand_dil(source)

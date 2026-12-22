@@ -87,10 +87,12 @@ For JSON exports, `--conversation-id` selects one conversation if the export con
 
 The CLI help and project documentation are in English. The historical French conversion summary and diagnostics match the reference implementation. The document language defaults to French. Use `--lang en` for English turn and prompt labels.
 
-GenUI citation markers (`\uE200genui\uE202{"citation":{"ref":"…"}}\uE201`)
-become source pills resolved from the conversation's search results before their
-JSON can be interpreted as DIL. Invalid markers and unresolved references fail
-explicitly; markers inside Markdown code remain literal.
+GenUI citation markers become source pills resolved from the conversation's
+search results. Their JSON uses either `{"citation":{"ref":"…"}}` for one source
+or `{"citation":{"refs":["…","…"]}}` for an ordered list of sources. A grouped
+pill links to the first source, and the archive lists all its references.
+Invalid markers and unresolved references fail explicitly; markers inside
+Markdown code remain literal.
 
 DIL numbers accept leading-dot decimals such as `.09`, including in ternary
 expressions (`i===4?.09:.06`); object field access such as `item.value` is unchanged.

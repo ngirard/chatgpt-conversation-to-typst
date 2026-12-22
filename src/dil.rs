@@ -549,13 +549,21 @@ fn render(
             Part::Text(t) => append(t)?,
             Part::Genui(payload) => {
                 let value: V = serde_json::from_str(payload).context("Citation GenUI invalide.")?;
-                let reference = value["citation"]["ref"]
-                    .as_str()
-                    .filter(|s| !s.is_empty())
-                    .context("Référence de citation GenUI absente ou invalide.")?;
+                let citation = &value["citation"];
+                let refs = match citation.get("ref") {
+                    Some(reference) => Some(std::slice::from_ref(reference)),
+                    None => citation["refs"].as_array().map(Vec::as_slice),
+                }
+                .filter(|refs| {
+                    !refs.is_empty()
+                        && refs
+                            .iter()
+                            .all(|r| r.as_str().is_some_and(|s| !s.is_empty()))
+                })
+                .context("Référence de citation GenUI absente ou invalide.")?;
                 append(&format!(
                     "<cite refs=\"{}\"/>",
-                    html(&json!([reference]).to_string(), true)
+                    html(&serde_json::to_string(refs)?, true)
                 ))?
             }
             Part::Expr(t) if t.starts_with("#each ") || t.starts_with("#if ") => {

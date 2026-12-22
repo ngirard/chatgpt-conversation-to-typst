@@ -1665,10 +1665,13 @@ def expand_dil(source: str) -> str:
             elif kind == "genui":
                 value = json.loads(text)
                 citation = value.get("citation") if isinstance(value, dict) else None
-                reference = citation.get("ref") if isinstance(citation, dict) else None
-                if not isinstance(reference, str) or not reference:
+                refs = None
+                if isinstance(citation, dict):
+                    refs = [citation["ref"]] if "ref" in citation else citation.get("refs")
+                if (not isinstance(refs, list) or not refs
+                        or any(not isinstance(ref, str) or not ref for ref in refs)):
                     raise ValueError("Référence de citation GenUI absente ou invalide.")
-                append(f'<cite refs="{escape(json.dumps([reference]), quote=True)}"/>')
+                append(f'<cite refs="{escape(json.dumps(refs), quote=True)}"/>')
             elif text.startswith(("#each ", "#if ")):
                 nesting = 1
                 end = idx + 1

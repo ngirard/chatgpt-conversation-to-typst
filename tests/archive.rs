@@ -298,6 +298,15 @@ fn genui_citations_resolve_without_interpreting_json_as_dil() {
     assert!(!text.contains('\u{e200}'));
     assert!(text.contains("https://example.org/source0?id=0"));
 
+    v["mapping"]["final"]["message"]["content"]["parts"] = json!([
+        "\u{e200}genui\u{e202}{\"citation\":{\"refs\":[\"turn42search0\",\"turn42search99\"]}}\u{e201}"
+    ]);
+    assert_eq!(
+        run(&v, None).unwrap_err().to_string(),
+        "Source ChatGPT non résolue : turn42search99"
+    );
+
+    v["mapping"]["final"]["message"]["content"]["parts"] = json!([marker]);
     v["mapping"]["tool"]["message"]["metadata"] = json!({});
     assert!(
         run(&v, None)
@@ -310,6 +319,10 @@ fn genui_citations_resolve_without_interpreting_json_as_dil() {
         "\u{e200}genui\u{e202}not json\u{e201}",
         "\u{e200}genui\u{e202}{}\u{e201}",
         "\u{e200}genui\u{e202}{\"citation\":{\"ref\":[]}}\u{e201}",
+        "\u{e200}genui\u{e202}{\"citation\":{\"refs\":\"turn42search0\"}}\u{e201}",
+        "\u{e200}genui\u{e202}{\"citation\":{\"refs\":[]}}\u{e201}",
+        "\u{e200}genui\u{e202}{\"citation\":{\"refs\":[\"turn42search0\",false]}}\u{e201}",
+        "\u{e200}genui\u{e202}{\"citation\":{\"refs\":[\"\"]}}\u{e201}",
     ] {
         assert!(expand_dil(source).is_err(), "{source}");
     }
