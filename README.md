@@ -18,8 +18,8 @@ For example, on Linux x86-64, run the following in an empty directory with an au
 
 ```sh
 repo=ngirard/chatgpt-conversation-to-typst
-archive=chatgpt2typst-0.2.2-x86_64-unknown-linux-musl.tar.gz
-gh release download v0.2.2 -R "$repo" -p "$archive" -p SHA256SUMS
+archive=chatgpt2typst-0.2.3-x86_64-unknown-linux-musl.tar.gz
+gh release download v0.2.3 -R "$repo" -p "$archive" -p SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
 gh attestation verify "$archive" -R "$repo"
 tar -xzf "$archive"

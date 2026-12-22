@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+- Resolve grouped GenUI citations from OpenAI exports in source order.
+- Archive text prompts without a visible final reply, including when later turns exist.
+- Render bold text next to slashes without creating Typst comment delimiters and align the Python reference with Rust for document dividers.
+- Add `-v` / `--verbose` for conversion error context, with exchange and reply numbers for JSON and line and column for malformed GenUI markers.
+
 ## 0.2.2
 
 - Resolve GenUI citation markers as source pills without interpreting their JSON as DIL; preserve literal code and report invalid or unresolved references.
