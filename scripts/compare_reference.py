@@ -107,6 +107,8 @@ def main():
              "<svg viewBox=\"0 0 50 50\"><text x=\"3\" y=\"4\">currentColorant currentColor e\u0301currentColor ²currentColor</text></svg>\n\n"
              "{#each [{nom_à:1}] as v}{v.nom_à}{/each}")
         case("HTML entities", "A &amp;amp; B &notit; &CounterClockwiseContourIntegral; &copy &#x80; &inconnu;")
+        case("Bold text next to slashes", "| Entry |\n| --- |\n| Before **/A/** after |\n\n"
+             "/**B** and **C**/")
         url = "https://example.org:443/%7eX?b=a+b&UtM_Foo=x&re=%2F&re=%2a&bare&tilde=~#frag"
         for keep in (False, True):
             case(f"URL encoding, keep_utm={keep}", f"[Étiquette]({url})", args=["--keep-utm"] if keep else [])

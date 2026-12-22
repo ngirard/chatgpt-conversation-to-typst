@@ -373,6 +373,28 @@ fn archived_diagrams_and_extracted_labels() {
     }
     assert_eq!(count, 5);
 }
+#[test]
+fn bold_text_next_to_slashes_keeps_typst_comment_delimiters_out_of_markup() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("export.json");
+    let mut value = sample();
+    value["current_node"] = json!("final");
+    value["mapping"]["final"]["message"]["content"]["parts"] =
+        json!(["| Entry |\n| --- |\n| Before **/A/** after |\n\n/**B** and **C**/"]);
+    fs::write(&source, serde_json::to_vec(&value).unwrap()).unwrap();
+    let summary = convert(
+        &source,
+        &dir.path().join("out.typ"),
+        &Options {
+            compile_pdf: cfg!(feature = "pdf").then(|| dir.path().join("out.pdf")),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let document = fs::read_to_string(summary.output).unwrap();
+    assert!(document.contains("[Before #strong[/A/] after]"));
+    assert!(document.contains("/#strong[B] and #strong[C]/"));
+}
 #[cfg(feature = "pdf")]
 #[test]
 fn compiles_without_warnings() {

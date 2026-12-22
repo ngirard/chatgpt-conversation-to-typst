@@ -173,9 +173,16 @@ fn render(runs: &[Run]) -> String {
                 } else {
                     ('_', "emph")
                 };
+                // A bold delimiter next to a slash can form a Typst comment delimiter.
+                let touches_slash = mark == '*'
+                    && (prev == Some('/')
+                        || next == Some('/')
+                        || inner.starts_with('/')
+                        || inner.ends_with('/'));
                 if !prev.is_some_and(char::is_alphanumeric)
                     && !next.is_some_and(char::is_alphanumeric)
                     && !inner.contains(mark)
+                    && !touches_slash
                 {
                     format!("{mark}{inner}{mark}")
                 } else {

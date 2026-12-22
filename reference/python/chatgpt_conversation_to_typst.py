@@ -795,7 +795,10 @@ class ChatGptArchiver:
                 inner = self._render_runs(r.children).strip()
                 if not inner:
                     continue
-                if not prev_char.isalnum() and not next_char.isalnum() and "*" not in inner:
+                touches_slash = (prev_char == "/" or next_char == "/"
+                                 or inner.startswith("/") or inner.endswith("/"))
+                if (not prev_char.isalnum() and not next_char.isalnum()
+                        and "*" not in inner and not touches_slash):
                     parts.append(f"*{inner}*")
                 else:
                     parts.append(f"#strong[{inner}]")
