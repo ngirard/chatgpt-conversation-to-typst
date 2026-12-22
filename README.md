@@ -87,6 +87,12 @@ For JSON exports, `--conversation-id` selects one conversation if the export con
 
 The CLI help and project documentation are in English. The historical French conversion summary and diagnostics match the reference implementation. The document language defaults to French. Use `--lang en` for English turn and prompt labels.
 
+If conversion fails, repeat the command with `-v` or `--verbose` to add context
+to the error on stderr. For JSON replies, this can identify the exchange,
+the reply within it and the stage that failed. For a malformed GenUI marker,
+it also shows the line and character column within the reply, starting at 1.
+The option leaves the archive and success summary unchanged.
+
 GenUI citation markers become source pills resolved from the conversation's
 search results. Their JSON uses either `{"citation":{"ref":"…"}}` for one source
 or `{"citation":{"refs":["…","…"]}}` for an ordered list of sources. A grouped
@@ -192,7 +198,8 @@ This document imports only the reusable design kernel.
 
 Library callers can keep using `convert(input, output, options)`. Use
 `convert_with_design(..., &DesignOptions { ... })` to select presets or a JSON
-design file without changing the existing `Options` structure.
+design file. Use `convert_with_diagnostics` with the same arguments to opt in
+to the detailed error chain shown by the verbose CLI.
 
 ## Source layout and dependencies
 

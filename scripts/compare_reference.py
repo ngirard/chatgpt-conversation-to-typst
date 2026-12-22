@@ -34,6 +34,21 @@ def compare(binary, source, output, options, case):
         print(f"{case} — {len(actual)} identical files")
 
 
+def compare_error(binary, source, options, expected, case):
+    with tempfile.TemporaryDirectory() as temp:
+        for name, tool in [("python", [sys.executable, REFERENCE]), ("rust", [binary])]:
+            cwd = Path(temp) / name
+            cwd.mkdir()
+            result = subprocess.run([*tool, source, "-o", "archive.typ", *options],
+                                    cwd=cwd, capture_output=True)
+            assert result.returncode == 1, f"{case}: {name} exit status differs"
+            assert not result.stdout, f"{case}: {name} wrote to stdout"
+            assert result.stderr.decode("utf-8").splitlines() == [expected], (
+                f"{case}: {name} stderr differs: {result.stderr!r}"
+            )
+        print(f"{case} — identical diagnostics")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -100,6 +115,19 @@ def main():
              f"Source {marker}")
         case("GenUI citations and literal code", f"Before {marker}{marker} after {{1+2}}.\n\n"
              f"`{marker}`\n\n```text\n{marker}\n```")
+        bad_citation = sample_conversation()
+        bad_citation["mapping"]["final"]["message"]["content"]["parts"] = [
+            "Example", 'é🙂\ue200genui\ue202{"citation":{"refs":[]}}\ue201',
+        ]
+        source.write_text(json.dumps(bad_citation), encoding="utf-8")
+        cause = "Référence de citation GenUI absente ou invalide."
+        compare_error(binary, source, date, f"Erreur d’archivage : {cause}", "Malformed GenUI")
+        compare_error(
+            binary, source, [*date, "--verbose"],
+            "Erreur d’archivage : Conversion des échanges JSON: Échange JSON 1, réponse 1: "
+            f"Expansion DIL: Marqueur GenUI, ligne 2, colonne 3: {cause}",
+            "Malformed GenUI with verbose diagnostics",
+        )
         case("Numbers and timestamps", "{#each [{x:7,w:300}] as n}{n.x+n.w/2} {157.0} {1/100000} {1/3} {9007199254740993-9007199254740992} {123456789012345678901234567890} {[-2.0,1.5]}{/each}", time=1795982914.9999998)
         case("Unicode normalization and heading truncation", prompt="> Cité\n\n" + "é😀e\u0301漢 " * 33,
              title="Été ﬃ ﬁ Ａ 東京 ß — " + "x" * 75)

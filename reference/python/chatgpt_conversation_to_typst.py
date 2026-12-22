@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import base64
 import ast
+from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
 from html import escape, unescape
@@ -1611,9 +1613,38 @@ def _brace_end(source: str, start: int) -> int:
     raise ValueError("Accolade DIL non fermée.")
 
 
-def expand_dil(source: str) -> str:
+@contextmanager
+def _diagnostic_context(verbose: bool, message: str | Callable[[], str]):
+    try:
+        yield
+    except (ValueError, OSError) as exc:
+        if not verbose:
+            raise
+        detail = message() if callable(message) else message
+        raise ValueError(f"{detail}: {exc}") from exc
+
+
+def _genui_location(source: str, offset: int) -> str:
+    line = source.count("\n", 0, offset) + 1
+    column = offset - source.rfind("\n", 0, offset)
+    return f"Marqueur GenUI, ligne {line}, colonne {column}"
+
+
+def _genui_citation(payload: str) -> str:
+    value = json.loads(payload)
+    citation = value.get("citation") if isinstance(value, dict) else None
+    refs = None
+    if isinstance(citation, dict):
+        refs = [citation["ref"]] if "ref" in citation else citation.get("refs")
+    if (not isinstance(refs, list) or not refs
+            or any(not isinstance(ref, str) or not ref for ref in refs)):
+        raise ValueError("Référence de citation GenUI absente ou invalide.")
+    return f'<cite refs="{escape(json.dumps(refs), quote=True)}"/>'
+
+
+def expand_dil(source: str, *, verbose: bool = False) -> str:
     """Expand a bounded DIL template using the expression grammar."""
-    parts: list[tuple[str, str]] = []
+    parts: list[tuple[str, str, int]] = []
     pos = 0
     while pos < len(source):
         if source[pos] == "`":
@@ -1622,25 +1653,26 @@ def expand_dil(source: str) -> str:
             if end < 0:
                 raise ValueError("Bloc de code Markdown non fermé.")
             end += len(fence)
-            parts.append(("text", source[pos:end]))
+            parts.append(("text", source[pos:end], pos))
             pos = end
         elif source.startswith("\ue200genui\ue202", pos):
             start = pos + len("\ue200genui\ue202")
             end = source.find("\ue201", start)
             if end < 0:
-                raise ValueError("Marqueur GenUI non fermé.")
-            parts.append(("genui", source[start:end]))
+                with _diagnostic_context(verbose, lambda: _genui_location(source, pos)):
+                    raise ValueError("Marqueur GenUI non fermé.")
+            parts.append(("genui", source[start:end], pos))
             pos = end + 1
         elif source[pos] == "{":
             end = _brace_end(source, pos)
-            parts.append(("expr", source[pos + 1:end - 1].strip()))
+            parts.append(("expr", source[pos + 1:end - 1].strip(), pos))
             pos = end
         else:
             end = pos + 1
             while (end < len(source) and source[end] not in "{`"
                    and not source.startswith("\ue200genui\ue202", end)):
                 end += 1
-            parts.append(("text", source[pos:end]))
+            parts.append(("text", source[pos:end], pos))
             pos = end
     budget = [0]
 
@@ -1662,25 +1694,19 @@ def expand_dil(source: str) -> str:
             budget[0] += 1
             if budget[0] > 100_000:
                 raise ValueError("Expansion DIL trop volumineuse.")
-            kind, text = parts[idx]
+            kind, text, offset = parts[idx]
             if kind == "text":
                 append(text)
             elif kind == "genui":
-                value = json.loads(text)
-                citation = value.get("citation") if isinstance(value, dict) else None
-                refs = None
-                if isinstance(citation, dict):
-                    refs = [citation["ref"]] if "ref" in citation else citation.get("refs")
-                if (not isinstance(refs, list) or not refs
-                        or any(not isinstance(ref, str) or not ref for ref in refs)):
-                    raise ValueError("Référence de citation GenUI absente ou invalide.")
-                append(f'<cite refs="{escape(json.dumps(refs), quote=True)}"/>')
+                with _diagnostic_context(verbose, lambda: _genui_location(source, offset)):
+                    cite = _genui_citation(text)
+                append(cite)
             elif text.startswith(("#each ", "#if ")):
                 nesting = 1
                 end = idx + 1
                 otherwise = None
                 while end < stop:
-                    k, t = parts[end]
+                    k, t, _ = parts[end]
                     if k == "expr":
                         if t.startswith(("#each ", "#if ")):
                             nesting += 1
@@ -1826,8 +1852,9 @@ def markdown_blocks(source: str) -> str:
     return "\n".join(output)
 
 
-def dil_tree(source: str, archiver: ChatGptArchiver, citations: dict) -> HtmlNode:
-    expanded = expand_dil(source)
+def dil_tree(source: str, archiver: ChatGptArchiver, citations: dict, *, verbose: bool = False) -> HtmlNode:
+    with _diagnostic_context(verbose, "Expansion DIL"):
+        expanded = expand_dil(source, verbose=verbose)
     # Protect SVG markup and its literal comparison signs and asterisks during Markdown parsing.
     def store_svg(match):
         return f'<img src="data:image/svg+xml,{urllib.parse.quote(match[0])}"/>'
@@ -1891,7 +1918,8 @@ def dil_tree(source: str, archiver: ChatGptArchiver, citations: dict) -> HtmlNod
         for child in node.children:
             adapt(child)
 
-    adapt(root)
+    with _diagnostic_context(verbose, "Résolution des références et composants"):
+        adapt(root)
     return root
 
 
@@ -1913,7 +1941,9 @@ def iso_timestamp(value) -> str | None:
     return datetime.fromtimestamp(value, tz=timezone.utc).isoformat(timespec="seconds")
 
 
-def extract_json_turns(conversation: dict, archiver: ChatGptArchiver) -> list[ExtractedTurn]:
+def extract_json_turns(
+    conversation: dict, archiver: ChatGptArchiver, *, verbose: bool = False,
+) -> list[ExtractedTurn]:
     mapping = conversation["mapping"]
     current = conversation["current_node"]
     branch = []
@@ -1944,9 +1974,10 @@ def extract_json_turns(conversation: dict, archiver: ChatGptArchiver) -> list[Ex
                     ref = entry["ref_id"]
                     key = f"turn{ref['turn_index']}{ref['ref_type']}{ref['ref_index']}"
                     citations[key] = (group["domain"], entry["title"], entry["url"], entry.get("attribution"))
-        prompt = "\n".join(messages[0]["content"]["parts"])
-        prompt_node, _ = parse_html(markdown_blocks(prompt))
-        prompt_typst = archiver.render_block(prompt_node)
+        with _diagnostic_context(verbose, f"Échange JSON {index}, question"):
+            prompt = "\n".join(messages[0]["content"]["parts"])
+            prompt_node, _ = parse_html(markdown_blocks(prompt))
+            prompt_typst = archiver.render_block(prompt_node)
         activity = None
         responses = []
         for message in messages[1:]:
@@ -1958,8 +1989,10 @@ def extract_json_turns(conversation: dict, archiver: ChatGptArchiver) -> list[Ex
             if content["content_type"] == "reasoning_recap":
                 activity = content["content"]
             elif content["content_type"] == "text":
-                text = "\n".join(content["parts"])
-                responses.append(_render_assistant_node(dil_tree(text, archiver, citations), archiver))
+                with _diagnostic_context(verbose, f"Échange JSON {index}, réponse {len(responses) + 1}"):
+                    text = "\n".join(content["parts"])
+                    node = dil_tree(text, archiver, citations, verbose=verbose)
+                    responses.append(_render_assistant_node(node, archiver))
         non_quotes = "\n".join(line for line in prompt.splitlines() if not line.lstrip().startswith(">"))
         turns.append(ExtractedTurn(index, iso_timestamp(messages[0].get("create_time")),
                                    prompt_typst, non_quotes, activity, None, "\n\n".join(responses)))
@@ -1982,12 +2015,15 @@ def convert_chatgpt_to_typst(
     paper=None,
     style: str | None = None,
     design: Path | None = None,
+    verbose: bool = False,
 ) -> dict[str, object]:
     """Convert an OpenAI JSON export or ChatGPT HTML capture into a standalone Typst document."""
-    preferences = load_design_preferences(design, paper, style)
+    with _diagnostic_context(verbose, "Chargement des préférences de présentation"):
+        preferences = load_design_preferences(design, paper, style)
     conversation = None
     if html_path.suffix.lower() == ".json":
-        conversation = read_openai_conversation(html_path, conversation_id)
+        with _diagnostic_context(verbose, "Lecture de l’export JSON"):
+            conversation = read_openai_conversation(html_path, conversation_id)
         cid = conversation.get("conversation_id") or conversation.get("id")
         meta = {
             "title": conversation.get("title"),
@@ -1998,7 +2034,8 @@ def convert_chatgpt_to_typst(
             "updated_at": iso_timestamp(conversation.get("update_time")),
         }
     elif html_path.suffix.lower() == ".html":
-        root, comments = parse_html(html_path.read_text(encoding="utf-8"))
+        with _diagnostic_context(verbose, "Lecture de la capture SingleFile"):
+            root, comments = parse_html(html_path.read_text(encoding="utf-8"))
         meta = extract_metadata(root, comments)
     else:
         raise ValueError("Format non pris en charge : utiliser un fichier .json ou .html.")
@@ -2042,7 +2079,12 @@ def convert_chatgpt_to_typst(
             "svg-font-family", "Liberation Sans, DejaVu Sans, Libertinus Serif, sans-serif"
         ),
     )
-    turns = extract_json_turns(conversation, archiver) if conversation is not None else extract_conversation_turns(root, archiver)
+    if conversation is not None:
+        with _diagnostic_context(verbose, "Conversion des échanges JSON"):
+            turns = extract_json_turns(conversation, archiver, verbose=verbose)
+    else:
+        with _diagnostic_context(verbose, "Conversion des échanges SingleFile"):
+            turns = extract_conversation_turns(root, archiver)
     if not turns:
         raise ValueError(f"Aucun échange ChatGPT détecté dans {html_path}")
 
@@ -2153,6 +2195,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--style", choices=sorted(STYLE_PRESETS), help="Style de document")
     parser.add_argument("--design", type=Path, help="Fichier JSON de préférences réutilisable")
     parser.add_argument("--keep-utm", action="store_true", help="Conserver les paramètres utm_* dans les URL")
+    parser.add_argument("-v", "--verbose", action="store_true", help="Show additional context for conversion errors")
     parser.add_argument("--compile-pdf", type=Path, help="Compiler optionnellement un PDF de vérification vers ce chemin")
     return parser
 
@@ -2167,9 +2210,11 @@ def main(argv: list[str] | None = None) -> int:
     output_path: Path = args.output
     if output_path.suffix.lower() != ".typ":
         if input_path.suffix.lower() == ".json":
-            html_title = read_openai_conversation(input_path, args.conversation_id).get("title")
+            with _diagnostic_context(args.verbose, "Lecture de l’export JSON"):
+                html_title = read_openai_conversation(input_path, args.conversation_id).get("title")
         else:
-            html_title = extract_metadata(*parse_html(input_path.read_text(encoding="utf-8"))).get("title")
+            with _diagnostic_context(args.verbose, "Lecture de la capture SingleFile"):
+                html_title = extract_metadata(*parse_html(input_path.read_text(encoding="utf-8"))).get("title")
         slug = slugify(args.title or html_title or input_path.stem)
         output_path = output_path / f"{slug}.typ"
 
@@ -2186,6 +2231,7 @@ def main(argv: list[str] | None = None) -> int:
         paper=args.paper,
         style=args.style,
         design=args.design,
+        verbose=args.verbose,
     )
 
     if args.compile_pdf:

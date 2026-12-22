@@ -1,5 +1,6 @@
 use crate::{
-    dil::expand_dil,
+    Diagnostics,
+    dil::expand_with_diagnostics,
     dom::{Node, parse},
     render::Archiver,
     text::{html, re, unescape, urlencode, word_end, word_start},
@@ -172,8 +173,13 @@ fn transform(s: &str, archive: &Archiver) -> Result<String> {
     Ok(out)
 }
 pub type Citations = HashMap<String, (String, String, String)>;
-pub fn tree(s: &str, archive: &mut Archiver, refs: &Citations) -> Result<Node> {
-    let s = expand_dil(s)?;
+pub fn tree(
+    s: &str,
+    archive: &mut Archiver,
+    refs: &Citations,
+    diagnostics: Diagnostics,
+) -> Result<Node> {
+    let s = diagnostics.context(expand_with_diagnostics(s, diagnostics), || "Expansion DIL")?;
     let mut pos = 0;
     let mut expanded = String::new();
     for m in re!(r"(?s)```.*?```|`[^`\n]*`").find_iter(&s) {
@@ -183,7 +189,10 @@ pub fn tree(s: &str, archive: &mut Archiver, refs: &Citations) -> Result<Node> {
     }
     expanded.push_str(&transform(&s[pos..], archive)?);
     let (mut root, _) = parse(&blocks(&expanded, 0)?)?;
-    adapt(&mut root, archive, refs)?;
+    diagnostics.context(
+        adapt(&mut root, archive, refs),
+        || "Résolution des références et composants",
+    )?;
     Ok(root)
 }
 fn adapt(n: &mut Node, archive: &mut Archiver, refs: &Citations) -> Result<()> {

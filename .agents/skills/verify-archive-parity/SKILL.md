@@ -18,6 +18,9 @@ Use the [README setup](../../../README.md#verifying-parity) for the Python depen
 
 Use the matching synthetic input and `arguments.json` from [the fixtures](../../../tests/fixtures). Pass the same options to each converter and use separate fresh directories with the same output basename. Keep `--captured-at` explicit so the local date cannot change the result. Compare the summary and paths before examining the first differing file. A mismatch in either copied Typst module can come from an edit under `typst/` even when the document body is identical.
 
+For a failure case, compare exit status, stdout and stderr. Run with and
+without `--verbose` when testing diagnostic context.
+
 If existing behavior is intended, fix the implementation and keep the golden files. For an intended output change, make the Python reference express the new behavior, or use its existing output if it already does. Review the difference before updating expectations.
 
 ## Regenerate an intended change

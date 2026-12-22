@@ -1,5 +1,5 @@
 use crate::{
-    Metadata, Turn,
+    Diagnostics, Metadata, Turn,
     dil::truth,
     dom,
     markdown::{self, Citations},
@@ -72,7 +72,7 @@ fn parts(msg: &V) -> Result<String> {
         .collect::<Result<Vec<_>>>()?
         .join("\n"))
 }
-pub fn turns(v: &V, archive: &mut Archiver) -> Result<Vec<Turn>> {
+pub fn turns(v: &V, archive: &mut Archiver, diagnostics: Diagnostics) -> Result<Vec<Turn>> {
     let mapping = v["mapping"]
         .as_object()
         .context("Table des nœuds JSON absente.")?;
@@ -135,9 +135,14 @@ pub fn turns(v: &V, archive: &mut Archiver) -> Result<Vec<Turn>> {
                 }
             }
         }
-        let prompt = parts(g[0])?;
-        let prompt_node = dom::parse(&markdown::blocks(&prompt, 0)?)?.0;
-        let prompt_typ = archive.block(&prompt_node, 0, false)?;
+        let render_prompt = (|| {
+            let prompt = parts(g[0])?;
+            let node = dom::parse(&markdown::blocks(&prompt, 0)?)?.0;
+            Ok((prompt, archive.block(&node, 0, false)?))
+        })();
+        let (prompt, prompt_typ) = diagnostics.context(render_prompt, || {
+            format!("Échange JSON {}, question", i + 1)
+        })?;
         let mut activity = String::new();
         let mut responses = vec![];
         for msg in &g[1..] {
@@ -152,8 +157,14 @@ pub fn turns(v: &V, archive: &mut Archiver) -> Result<Vec<Turn>> {
                     activity = msg["content"]["content"].as_str().unwrap_or("").into()
                 }
                 Some("text") => {
-                    let n = markdown::tree(&parts(msg)?, archive, &refs)?;
-                    responses.push(archive.assistant(&n)?)
+                    let rendered = (|| {
+                        let node = markdown::tree(&parts(msg)?, archive, &refs, diagnostics)?;
+                        archive.assistant(&node)
+                    })();
+                    let response = diagnostics.context(rendered, || {
+                        format!("Échange JSON {}, réponse {}", i + 1, responses.len() + 1)
+                    })?;
+                    responses.push(response)
                 }
                 _ => (),
             }

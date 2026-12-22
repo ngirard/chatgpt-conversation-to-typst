@@ -15,6 +15,7 @@ pub use design::DesignOptions;
 pub use dil::expand_dil;
 use render::Archiver;
 use std::{
+    fmt::Display,
     fs,
     path::{Path, PathBuf},
 };
@@ -112,6 +113,23 @@ enum Source {
     Json(serde_json::Value),
     Html(dom::Node),
 }
+#[derive(Clone, Copy, Default)]
+struct Diagnostics(bool);
+
+impl Diagnostics {
+    fn context<T, C: Display + Send + Sync + 'static>(
+        self,
+        result: Result<T>,
+        message: impl FnOnce() -> C,
+    ) -> Result<T> {
+        if self.0 {
+            result.with_context(message)
+        } else {
+            result
+        }
+    }
+}
+
 fn extension(path: &Path) -> String {
     path.extension()
         .and_then(|s| s.to_str())
@@ -235,6 +253,29 @@ pub fn convert_with_design(
     options: &Options,
     design_options: &DesignOptions,
 ) -> Result<Summary> {
+    convert_impl(input, output, options, design_options, Diagnostics(false))
+}
+
+/// Convert an input with additional stage and source location details on errors.
+///
+/// The returned error includes its original causes. Format it with `{:#}` to
+/// display the full chain.
+pub fn convert_with_diagnostics(
+    input: &Path,
+    output: &Path,
+    options: &Options,
+    design_options: &DesignOptions,
+) -> Result<Summary> {
+    convert_impl(input, output, options, design_options, Diagnostics(true))
+}
+
+fn convert_impl(
+    input: &Path,
+    output: &Path,
+    options: &Options,
+    design_options: &DesignOptions,
+    diagnostics: Diagnostics,
+) -> Result<Summary> {
     #[cfg(not(feature = "pdf"))]
     ensure!(
         options.compile_pdf.is_none(),
@@ -242,19 +283,26 @@ pub fn convert_with_design(
     );
     // Load and validate before creating the destination, so an invalid design
     // cannot leave a partially written archive.
-    let design = design::ResolvedDesign::load(design_options)?;
+    let design = diagnostics.context(
+        design::ResolvedDesign::load(design_options),
+        || "Chargement des préférences de présentation",
+    )?;
     let s = fs::read_to_string(input)
         .with_context(|| format!("Lecture impossible de {}", input.display()))?
         .replace("\r\n", "\n")
         .replace('\r', "\n");
     let (source, meta) = match extension(input).as_str() {
         "json" => {
-            let v = openai::read(&s, options.conversation_id.as_deref())?;
-            let m = openai::metadata(&v)?;
+            let v = diagnostics.context(
+                openai::read(&s, options.conversation_id.as_deref()),
+                || "Lecture de l’export JSON",
+            )?;
+            let m = diagnostics.context(openai::metadata(&v), || "Lecture des métadonnées JSON")?;
             (Source::Json(v), m)
         }
         "html" => {
-            let (root, comments) = dom::parse(&s)?;
+            let (root, comments) =
+                diagnostics.context(dom::parse(&s), || "Lecture de la capture SingleFile")?;
             let m = singlefile::metadata(&root, &comments);
             (Source::Html(root), m)
         }
@@ -285,8 +333,14 @@ pub fn convert_with_design(
         design.media_policy(),
     );
     let turns = match source {
-        Source::Json(v) => openai::turns(&v, &mut archive)?,
-        Source::Html(root) => singlefile::turns(&root, &mut archive)?,
+        Source::Json(v) => diagnostics.context(
+            openai::turns(&v, &mut archive, diagnostics),
+            || "Conversion des échanges JSON",
+        )?,
+        Source::Html(root) => diagnostics.context(
+            singlefile::turns(&root, &mut archive),
+            || "Conversion des échanges SingleFile",
+        )?,
     };
     ensure!(
         !turns.is_empty(),

@@ -350,6 +350,57 @@ fn genui_citations_resolve_without_interpreting_json_as_dil() {
 }
 
 #[test]
+fn verbose_reports_genui_position_in_the_assistant_reply() {
+    let dir = tempdir().unwrap();
+    let source = dir.path().join("export.json");
+    let output = dir.path().join("out.typ");
+    let mut value = sample();
+    value["mapping"]["final2"]["message"]["content"]["parts"] = json!([
+        "TEXT_NOT_FOR_DIAGNOSTICS",
+        "é🙂\u{e200}genui\u{e202}{}\u{e201}"
+    ]);
+    fs::write(&source, serde_json::to_vec(&value).unwrap()).unwrap();
+
+    let run = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_chatgpt2typst"))
+            .arg(&source)
+            .arg("-o")
+            .arg(&output)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let cause = "Référence de citation GenUI absente ou invalide.";
+    let normal = run(&[]);
+    let verbose = run(&["-v"]);
+    for result in [&normal, &verbose] {
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+    }
+    assert_eq!(
+        String::from_utf8(normal.stderr).unwrap(),
+        format!("Erreur d’archivage : {cause}\n")
+    );
+    assert_eq!(
+        String::from_utf8(verbose.stderr).unwrap(),
+        format!(
+            "Erreur d’archivage : Conversion des échanges JSON: Échange JSON 2, réponse 1: \
+             Expansion DIL: Marqueur GenUI, ligne 2, colonne 3: {cause}\n"
+        )
+    );
+    assert!(!output.exists());
+
+    fs::write(&source, serde_json::to_vec(&sample()).unwrap()).unwrap();
+    let normal = run(&[]);
+    let archive = tree(dir.path());
+    let verbose = run(&["--verbose"]);
+    assert!(normal.status.success() && verbose.status.success());
+    assert_eq!(normal.stdout, verbose.stdout);
+    assert!(normal.stderr.is_empty() && verbose.stderr.is_empty());
+    assert_eq!(archive, tree(dir.path()));
+}
+
+#[test]
 fn archived_diagrams_and_extracted_labels() {
     let f = fixture("synthetic").join("expected");
     let document = fs::read_to_string(f.join("comparaison-synthetique.typ")).unwrap();

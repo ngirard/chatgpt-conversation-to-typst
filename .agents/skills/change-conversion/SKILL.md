@@ -20,3 +20,9 @@ Begin with a small synthetic example and describe what should be visible in the 
 Keep input-specific handling in its reader. A shared renderer change can affect both input formats, so check both when editing that path. Preserve offline conversion and relative asset paths. SVG normalization has two observable outputs, the archived image bytes and the labels rendered as Typst text. Check both when changing it.
 
 For CLI or library changes, check the normal entry point and the behavior of existing callers, including the historical French summary and diagnostics where the reference defines them. Run the relevant cases in [`tests/archive.rs`](../../../tests/archive.rs). Use [`$verify-archive-parity`](../verify-archive-parity/SKILL.md) when output, option handling, or serialized content could change.
+
+For opaque conversion errors, rerun the same command locally with `--verbose`.
+For JSON replies, use the active exchange and visible reply numbers to find the
+failing stage. A malformed GenUI marker also reports its line and character
+column in the joined reply text. When adding context to an error, test both
+diagnostic modes with a synthetic input and compare stderr with the reference.

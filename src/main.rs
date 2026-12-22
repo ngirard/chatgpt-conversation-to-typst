@@ -1,4 +1,6 @@
-use chatgpt_conversation_to_typst::{DesignOptions, Options, convert_with_design};
+use chatgpt_conversation_to_typst::{
+    DesignOptions, Options, convert_with_design, convert_with_diagnostics,
+};
 use clap::{ArgAction, Parser};
 use std::{path::PathBuf, process::ExitCode};
 
@@ -57,6 +59,13 @@ struct Cli {
         help = "Keep utm_* query parameters in URLs"
     )]
     keep_utm: bool,
+    #[arg(
+        short,
+        long,
+        help_heading = "Options",
+        help = "Show additional context for conversion errors"
+    )]
+    verbose: bool,
     #[arg(
         long,
         value_name = "PAPER",
@@ -121,7 +130,12 @@ fn main() -> ExitCode {
         style: cli.style,
         design_file: cli.design,
     };
-    match convert_with_design(&cli.input, &cli.output, &options, &design) {
+    let convert = if cli.verbose {
+        convert_with_diagnostics
+    } else {
+        convert_with_design
+    };
+    match convert(&cli.input, &cli.output, &options, &design) {
         Ok(summary) => {
             println!("{summary}");
             ExitCode::SUCCESS

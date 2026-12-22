@@ -26,6 +26,13 @@ Replace the paths, ID and capture date with the actual values. Set `--captured-a
 
 Check the conversion summary and report the generated document path. Keep the two generated modules, `chatgpt-conversation.typ` and `design.typ`, and any `assets/` directory alongside the document. Conversion does not require a network connection.
 
+If conversion fails, rerun the same command with `-v` or `--verbose`. Use the
+stage, exchange and reply numbers to locate the problem locally. A malformed
+GenUI marker also reports its line and character column within the reply.
+Review diagnostics before sharing them because an underlying error may cite
+input values. Use a synthetic example when reporting a problem with private
+content.
+
 ## Produce a PDF
 
 With the release binary or a build that includes the `pdf` feature, add `--compile-pdf archive/conversation.pdf` to the conversion command. Otherwise, or if the Typst document has already been edited, use an installed Typst CLI:

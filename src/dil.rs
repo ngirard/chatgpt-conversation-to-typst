@@ -484,11 +484,25 @@ fn brace(source: &str) -> Result<usize> {
 #[derive(Clone, Copy)]
 enum Part<'a> {
     Text(&'a str),
-    Genui(&'a str),
+    Genui { payload: &'a str, prefix: &'a str },
     Expr(&'a str),
 }
-pub fn expand_dil(mut source: &str) -> Result<String> {
+pub fn expand_dil(source: &str) -> Result<String> {
+    expand_with_diagnostics(source, crate::Diagnostics::default())
+}
+
+fn genui_location(prefix: &str) -> String {
+    let line = prefix.bytes().filter(|&b| b == b'\n').count() + 1;
+    let column = prefix.rsplit('\n').next().unwrap_or("").chars().count() + 1;
+    format!("Marqueur GenUI, ligne {line}, colonne {column}")
+}
+
+pub(crate) fn expand_with_diagnostics(
+    input: &str,
+    diagnostics: crate::Diagnostics,
+) -> Result<String> {
     let mut parts = Vec::new();
+    let mut source = input;
     while !source.is_empty() {
         let (part, n) = if source.starts_with('`') {
             let fence = if source.starts_with("```") {
@@ -502,11 +516,18 @@ pub fn expand_dil(mut source: &str) -> Result<String> {
                 + 2 * fence.len();
             (Part::Text(&source[..end]), end)
         } else if let Some(payload) = source.strip_prefix("\u{e200}genui\u{e202}") {
-            let end = payload
-                .find('\u{e201}')
-                .context("Marqueur GenUI non fermé.")?;
+            let prefix = &input[..input.len() - source.len()];
+            let end = diagnostics.context(
+                payload
+                    .find('\u{e201}')
+                    .context("Marqueur GenUI non fermé."),
+                || genui_location(prefix),
+            )?;
             (
-                Part::Genui(&payload[..end]),
+                Part::Genui {
+                    payload: &payload[..end],
+                    prefix,
+                },
                 source.len() - payload.len() + end + '\u{e201}'.len_utf8(),
             )
         } else if source.starts_with('{') {
@@ -522,13 +543,35 @@ pub fn expand_dil(mut source: &str) -> Result<String> {
         parts.push(part);
         source = &source[n..]
     }
-    render(&parts, &Map::new(), 0, &mut 0)
+    render(&parts, &Map::new(), 0, &mut 0, diagnostics)
 }
+
+fn genui_citation(payload: &str) -> Result<String> {
+    let value: V = serde_json::from_str(payload).context("Citation GenUI invalide.")?;
+    let citation = &value["citation"];
+    let refs = match citation.get("ref") {
+        Some(reference) => Some(std::slice::from_ref(reference)),
+        None => citation["refs"].as_array().map(Vec::as_slice),
+    }
+    .filter(|refs| {
+        !refs.is_empty()
+            && refs
+                .iter()
+                .all(|r| r.as_str().is_some_and(|s| !s.is_empty()))
+    })
+    .context("Référence de citation GenUI absente ou invalide.")?;
+    Ok(format!(
+        "<cite refs=\"{}\"/>",
+        html(&serde_json::to_string(refs)?, true)
+    ))
+}
+
 fn render(
     parts: &[Part],
     scope: &Map<String, V>,
     depth: usize,
     budget: &mut usize,
+    diagnostics: crate::Diagnostics,
 ) -> Result<String> {
     ensure!(depth <= 32, "Gabarit DIL trop imbriqué.");
     let mut out = String::new();
@@ -547,24 +590,10 @@ fn render(
         };
         match parts[i] {
             Part::Text(t) => append(t)?,
-            Part::Genui(payload) => {
-                let value: V = serde_json::from_str(payload).context("Citation GenUI invalide.")?;
-                let citation = &value["citation"];
-                let refs = match citation.get("ref") {
-                    Some(reference) => Some(std::slice::from_ref(reference)),
-                    None => citation["refs"].as_array().map(Vec::as_slice),
-                }
-                .filter(|refs| {
-                    !refs.is_empty()
-                        && refs
-                            .iter()
-                            .all(|r| r.as_str().is_some_and(|s| !s.is_empty()))
-                })
-                .context("Référence de citation GenUI absente ou invalide.")?;
-                append(&format!(
-                    "<cite refs=\"{}\"/>",
-                    html(&serde_json::to_string(refs)?, true)
-                ))?
+            Part::Genui { payload, prefix } => {
+                let cite =
+                    diagnostics.context(genui_citation(payload), || genui_location(prefix))?;
+                append(&cite)?
             }
             Part::Expr(t) if t.starts_with("#each ") || t.starts_with("#if ") => {
                 let mut nesting = 1;
@@ -607,7 +636,13 @@ fn render(
                         if let Some(n) = m.get(3) {
                             local.insert(n.as_str().into(), json!(idx));
                         }
-                        append(&render(&parts[i + 1..end], &local, depth + 1, budget)?)?
+                        append(&render(
+                            &parts[i + 1..end],
+                            &local,
+                            depth + 1,
+                            budget,
+                            diagnostics,
+                        )?)?
                     }
                 } else if truth(&eval(&t[4..], scope, 1)?) {
                     append(&render(
@@ -615,9 +650,16 @@ fn render(
                         scope,
                         depth + 1,
                         budget,
+                        diagnostics,
                     )?)?
                 } else if let Some(split) = otherwise {
-                    append(&render(&parts[split + 1..end], scope, depth + 1, budget)?)?
+                    append(&render(
+                        &parts[split + 1..end],
+                        scope,
+                        depth + 1,
+                        budget,
+                        diagnostics,
+                    )?)?
                 }
                 i = end
             }
