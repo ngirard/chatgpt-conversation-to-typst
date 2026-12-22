@@ -1192,7 +1192,7 @@ class ChatGptArchiver:
         dcomp = node.attr("data-d-component")
 
         if dcomp == "divider" or node.tag == "hr":
-            return "#card-divider()" if in_card else "#line(length: 100%, stroke: 0.4pt + rgb(\"cbd5e1\"))"
+            return "#card-divider()" if in_card else "#content-divider()"
 
         if dcomp == "caption":
             txt = self.render_inline(node)

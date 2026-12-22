@@ -109,6 +109,7 @@ def main():
         case("HTML entities", "A &amp;amp; B &notit; &CounterClockwiseContourIntegral; &copy &#x80; &inconnu;")
         case("Bold text next to slashes", "| Entry |\n| --- |\n| Before **/A/** after |\n\n"
              "/**B** and **C**/")
+        case("Document and card dividers", "Above\n\n---\n\nBelow\n\n<card><divider/></card>")
         url = "https://example.org:443/%7eX?b=a+b&UtM_Foo=x&re=%2F&re=%2a&bare&tilde=~#frag"
         for keep in (False, True):
             case(f"URL encoding, keep_utm={keep}", f"[Étiquette]({url})", args=["--keep-utm"] if keep else [])
