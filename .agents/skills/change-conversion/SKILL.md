@@ -5,7 +5,21 @@ description: Implement or diagnose changes to chatgpt2typst input handling, acti
 
 # Change conversation conversion
 
-Begin with a small synthetic example and describe what should be visible in the archive and what should be excluded. Start from the closest checked-in fixture or the sample builders in the Python tests. Use the same input when you compare Rust and the reference.
+## Reproduce a report
+
+When a report comes from an installed CLI, check its path and version. Reproduce
+the reported command against the checkout with the same input and conversion
+options. For a local export, use the [single-input comparison](../../../README.md#verifying-parity)
+to check Rust, Python and Typst. Rerun the full export after each fix when a
+failure blocks later stages. Check compilation as soon as the conversion writes
+a document when investigating rendering or escaping.
+
+Reduce each distinct failure to a small synthetic example before checking in a
+regression test. Start from the closest fixture or the sample builders in the
+Python tests. For private JSON, inspect the active branch and the relevant
+field shapes locally. Use invented text, identifiers and URLs for the test.
+Check the staged file list when committing from a checkout that contains the
+original input or generated archives.
 
 ## Find the stage responsible
 
@@ -21,7 +35,7 @@ Keep input-specific handling in its reader. A shared renderer change can affect 
 
 For CLI or library changes, check the normal entry point and the behavior of existing callers, including the historical French summary and diagnostics where the reference defines them. Run the relevant cases in [`tests/archive.rs`](../../../tests/archive.rs). Use [`$verify-archive-parity`](../verify-archive-parity/SKILL.md) when output, option handling, or serialized content could change.
 
-For opaque conversion errors, rerun the same command locally with `--verbose`.
+For opaque conversion errors, reproduce with `--verbose`.
 For JSON replies, use the active exchange and visible reply numbers to find the
 failing stage. A malformed GenUI marker also reports its line and character
 column in the joined reply text. When adding context to an error, test both

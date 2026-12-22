@@ -1,7 +1,9 @@
-"""Compare the CLI summaries, output paths and every byte produced by both converters."""
+"""Compare the Rust and Python converters on fixtures or a local input."""
 import argparse
+from contextlib import nullcontext
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -9,8 +11,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 REFERENCE = ROOT / "reference/python/chatgpt_conversation_to_typst.py"
 FIXTURES = ROOT / "tests/fixtures"
-sys.path.insert(0, str(ROOT / "reference/python/tests"))
-from test_chatgpt_conversation_to_typst import SAMPLE_SINGLEFILE_HTML, sample_conversation
+
+
+def converters(binary):
+    return [("python", [sys.executable, REFERENCE]), ("rust", [binary])]
 
 
 def tree(root):
@@ -20,15 +24,22 @@ def tree(root):
 def compare(binary, source, output, options, case):
     with tempfile.TemporaryDirectory() as temp:
         results = []
-        for name, tool in [("python", [sys.executable, REFERENCE]), ("rust", [binary])]:
+        for name, tool in converters(binary):
             cwd = Path(temp) / name
             cwd.mkdir()
             result = subprocess.run([*tool, source, "-o", output, *options], cwd=cwd,
-                                    capture_output=True, check=True)
+                                    capture_output=True)
+            assert result.returncode == 0, (
+                f"{case}: {name} conversion failed (exit {result.returncode})\n"
+                f"{result.stderr.decode('utf-8', errors='replace').strip()}"
+            )
             results.append((result.stdout, tree(cwd)))
         (summary, expected), (actual_summary, actual) = results
         assert summary == actual_summary, f"{case} : summary differs"
-        assert expected.keys() == actual.keys(), f"{case} : file tree differs"
+        assert expected.keys() == actual.keys(), (
+            f"{case}: missing paths {sorted(expected.keys() - actual.keys())}, "
+            f"extra paths {sorted(actual.keys() - expected.keys())}"
+        )
         for path, data in expected.items():
             assert data == actual[path], f"{case} : bytes differ in {path}"
         print(f"{case} — {len(actual)} identical files")
@@ -36,7 +47,7 @@ def compare(binary, source, output, options, case):
 
 def compare_error(binary, source, options, expected, case):
     with tempfile.TemporaryDirectory() as temp:
-        for name, tool in [("python", [sys.executable, REFERENCE]), ("rust", [binary])]:
+        for name, tool in converters(binary):
             cwd = Path(temp) / name
             cwd.mkdir()
             result = subprocess.run([*tool, source, "-o", "archive.typ", *options],
@@ -49,10 +60,62 @@ def compare_error(binary, source, options, expected, case):
         print(f"{case} — identical diagnostics")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=Path)
-    binary = parser.parse_args().binary.resolve(strict=True)
+def run_local(command, cwd, name, keep):
+    result = subprocess.run(command, cwd=cwd, capture_output=True)
+    if keep:
+        (cwd.parent / f"{name}.stdout").write_bytes(result.stdout)
+        (cwd.parent / f"{name}.stderr").write_bytes(result.stderr)
+    return result
+
+
+def compare_local(binary, source, options, typst, keep):
+    prefix = "chatgpt2typst-compare-"
+    work = (nullcontext(tempfile.mkdtemp(prefix=prefix)) if keep
+            else tempfile.TemporaryDirectory(prefix=prefix))
+    with work as temp:
+        root = Path(temp)
+        if keep:
+            print(f"Local archives and logs: {root}", flush=True)
+        results, archives = {}, {}
+        compiled = True
+        for name, tool in converters(binary):
+            output = root / name / "archive"
+            output.mkdir(parents=True)
+            result = run_local([*tool, source, *options, "-o", "conversation.typ"],
+                               output, "conversion", keep)
+            results[name] = result
+            print(f"{name} conversion: exit {result.returncode}, {len(result.stderr)} stderr bytes")
+            if result.returncode:
+                continue
+            archives[name] = tree(output)
+            if typst:
+                pdf = run_local([typst, "compile", "conversation.typ", "../conversation.pdf"],
+                                output, "typst", keep)
+                print(f"{name} Typst: exit {pdf.returncode}, {len(pdf.stderr)} stderr bytes")
+                compiled &= pdf.returncode == 0 and not pdf.stderr
+
+        reference, rust = results["python"], results["rust"]
+        if reference.returncode or rust.returncode:
+            print(f"Conversion stderr identical: {reference.stderr == rust.stderr}")
+            return 1
+        expected, actual = archives["python"], archives["rust"]
+        missing = expected.keys() - actual.keys()
+        extra = actual.keys() - expected.keys()
+        changed = sorted(path for path in expected.keys() & actual.keys()
+                         if expected[path] != actual[path])
+        summary_matches = reference.stdout == rust.stdout
+        print(f"Conversion stdout identical: {summary_matches}")
+        print(f"Archive files: {len(actual)} Rust, {len(expected)} Python "
+              f"({len(missing)} missing in Rust, {len(extra)} extra, {len(changed)} changed)")
+        if changed:
+            print(f"First file with different bytes: {changed[0]}")
+        return 0 if summary_matches and not (missing or extra or changed) and compiled else 1
+
+
+def fixture_suite(binary):
+    sys.path.insert(0, str(ROOT / "reference/python/tests"))
+    from test_chatgpt_conversation_to_typst import SAMPLE_SINGLEFILE_HTML, sample_conversation
+
     date = ["--captured-at", "2026-12-01"]
     for folder in sorted(FIXTURES.glob("*/input")):
         options = json.loads((folder.parent / "arguments.json").read_text())
@@ -151,5 +214,43 @@ def main():
         compare(binary, html, "archive.typ", date, "Python SingleFile sample")
 
 
+def main(argv):
+    parser = argparse.ArgumentParser(description=__doc__, epilog=(
+        "For a local input, pass shared converter options after --. "
+        "Use --compile for PDF checks."))
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--input", type=Path, help="Compare one local JSON or HTML file")
+    parser.add_argument("--compile", action="store_true", help="Compile both archives with Typst")
+    parser.add_argument("--keep", action="store_true", help="Keep local archives and captured logs")
+    options = []
+    if "--" in argv:
+        separator = argv.index("--")
+        argv, options = argv[:separator], argv[separator + 1:]
+    args = parser.parse_args(argv)
+    binary = args.binary.resolve(strict=True)
+    if args.input is None:
+        if args.compile or args.keep or options:
+            parser.error("--compile, --keep and converter options require --input")
+        fixture_suite(binary)
+        return 0
+
+    if not args.input.is_file() or args.input.suffix.lower() not in {".json", ".html"}:
+        parser.error("--input must name an existing .json or .html file")
+    for token in options:
+        flag = token.partition("=")[0]
+        # The Python CLI accepts abbreviations for long options.
+        long_output_option = flag.startswith("--") and any(
+            name.startswith(flag) for name in ("--output", "--compile-pdf")
+        )
+        if long_output_option or token.startswith("-o"):
+            parser.error("Output paths are managed by the comparison. Use --compile for PDF checks.")
+    typst = shutil.which("typst") if args.compile else None
+    if args.compile and typst is None:
+        parser.error("--compile requires the Typst CLI on PATH")
+    if typst:
+        typst = Path(typst).resolve()
+    return compare_local(binary, args.input.resolve(), options, typst, args.keep)
+
+
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main(sys.argv[1:]))

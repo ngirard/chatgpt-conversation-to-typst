@@ -234,6 +234,22 @@ scripts/compare-reference.sh
 
 The golden tests compare every relative path and file byte. Differential tests also compare CLI summaries, design precedence, custom paper and media policy, option handling, and formatting edge cases. Any change to expected output must be demonstrated with the Python reference. Follow the [archive parity skill](.agents/skills/verify-archive-parity/SKILL.md) to regenerate fixtures with Python and record the reason in the commit.
 
+To compare one local export, run the following from the repository root.
+The script builds Rust from the checkout and passes the options after `--` to
+both converters. Use absolute paths for option values that point to files.
+
+```sh
+scripts/compare-reference.sh --input /path/to/export.json --compile -- \
+  --captured-at 2026-12-01 --lang fr --verbose
+```
+
+`--compile` runs the installed Typst CLI and treats compiler diagnostics on
+stderr as a failed check. The comparison reports status and archive differences
+while keeping conversation text and raw diagnostics out of the report.
+Add `--keep` to inspect the two
+archives and captured logs in a private temporary directory. The script prints
+that directory and cleans up automatically when `--keep` is omitted.
+
 Both fixtures are synthetic. The JSON fixture exercises three turns, five SVG assets, nested DIL, source resolution and branch filtering. Release archives contain the executable, this README and the MIT license.
 
 ## Contributing

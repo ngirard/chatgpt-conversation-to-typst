@@ -12,7 +12,10 @@ The [Python converter](../../../reference/python/chatgpt_conversation_to_typst.p
 | `cargo test --locked --test archive` | Rust output against the checked-in `expected/` trees, including paths and bytes |
 | `scripts/compare-reference.sh` | Rust against Python in fresh directories, including CLI stdout, relative paths and file bytes |
 
-Use the [README setup](../../../README.md#verifying-parity) for the Python dependencies. The shell script uses `PYTHON` when set, then `.venv/bin/python` if present, then `python3`. The [differential cases](../../../scripts/compare_reference.py) exercise more than the frozen fixtures and include file and directory output.
+Use the [README setup](../../../README.md#verifying-parity) for the Python fixture
+suite. The shell script uses `PYTHON` when set, then `.venv/bin/python` if present,
+then `python3`. The [differential cases](../../../scripts/compare_reference.py)
+exercise more than the frozen fixtures and include file and directory output.
 
 ## Investigate a difference
 
@@ -20,6 +23,14 @@ Use the matching synthetic input and `arguments.json` from [the fixtures](../../
 
 For a failure case, compare exit status, stdout and stderr. Run with and
 without `--verbose` when testing diagnostic context.
+
+For a real export, start with the [single-input comparison](../../../README.md#verifying-parity).
+It also runs with system Python, since this mode uses only the standard library.
+Use `--keep` when you need to inspect stdout, stderr or a differing archive
+locally. Treat the captured output as private whenever the input is private.
+Use `--compile` to check the generated source with an existing Typst
+installation while iterating. Run `cargo test --locked --features pdf` to verify
+the embedded compiler before handing off changes that affect compilation.
 
 If existing behavior is intended, fix the implementation and keep the golden files. For an intended output change, make the Python reference express the new behavior, or use its existing output if it already does. Review the difference before updating expectations.
 
